@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Vitals | Ultimate Clinical Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --bg-body: #f0f2f5;
+            --bg-card: #ffffff;
+            --primary: #2563eb;
+            --text-dark: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            --radius: 16px;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 1500px; margin: 0 auto; }
+
+        /* Header & Auth */
+        header {
+            background: var(--bg-card);
+            padding: 20px 30px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .auth-bar { display: flex; gap: 10px; }
+        .auth-bar input { padding: 10px; border: 1px solid var(--border); border-radius: 8px; width: 200px; }
+        .auth-bar button { padding: 10px 20px; background: var(--text-dark); color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+
+        /* Grid System */
+        .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 20px; margin-bottom: 20px; }
+        .col-3 { grid-column: span 3; } .col-4 { grid-column: span 4; } .col-6 { grid-column: span 6; } .col-8 { grid-column: span 8; } .col-12 { grid-column: span 12; }
+
+        .card { background: var(--bg-card); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+        .card-header { font-weight: 700; font-size: 1.05rem; margin-bottom: 15px; color: var(--text-dark); border-bottom: 1px solid var(--border); padding-bottom: 10px; display: flex; justify-content: space-between;}
+        
+        /* KPI Styling */
+        .kpi-value { font-size: 1.8rem; font-weight: 800; letter-spacing: -0.5px; }
+        .kpi-unit { font-size: 0.9rem; color: var(--text-muted); font-weight: 500; }
+        .kpi-label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; margin-bottom: 5px; }
+
+        /* Medical ECG Paper Styling */
+        .ecg-container {
+            background-color: #fffafb;
+            background-image: 
+                linear-gradient(#ffb3b3 1px, transparent 1px),
+                linear-gradient(90deg, #ffb3b3 1px, transparent 1px),
+                linear-gradient(#ffe6e6 1px, transparent 1px),
+                linear-gradient(90deg, #ffe6e6 1px, transparent 1px);
+            background-size: 25px 25px, 25px 25px, 5px 5px, 5px 5px;
+            background-position: -1px -1px;
+            border: 1px solid #ffb3b3;
+            border-radius: 8px;
+            height: 120px;
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+        }
+        canvas.ecg-wave { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        .chart-wrap { position: relative; flex-grow: 1; min-height: 250px; }
+
+        @media (max-width: 1200px) {
+            .col-3 { grid-column: span 6; } .col-4 { grid-column: span 6; } .col-8 { grid-column: span 12; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1 style="margin:0; font-size: 1.5rem;">🫀 Ai Vitals <span style="color:var(--primary)">Clinical</span></h1>
+            <p style="margin:0; font-size: 0.85rem; color: var(--text-muted);">Πλήρες Ιατρικό Προφίλ Ασθενούς</p>
+        </div>
+        <div class="auth-bar">
+            <input type="text" id="tokenInput" placeholder="JWT Token...">
+            <input type="text" id="urlInput" value="https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev" style="display:none;">
+            <button onclick="fetchHistory()">Συγχρονισμός</button>
+        </div>
+    </header>
+
+    <div class="grid">
+        <div class="card col-8">
+            <div class="card-header">
+                <span>Ανακατασκευή Σήματος PPG (Τελευταία Μέτρηση)</span>
+                <span id="ecgHrTag" style="color: #ef4444; font-weight: bold;">-- bpm</span>
+            </div>
+            <div class="ecg-container">
+                <canvas id="ecgCanvas" class="ecg-wave"></canvas>
+            </div>
+        </div>
+
+        <div class="card col-4">
+            <div class="card-header">Τελευταία Σημεία</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div>
+                    <div class="kpi-label">HRV (Μεταβλητότητα)</div>
+                    <div class="kpi-value" id="kpiHrv">-- <span class="kpi-unit">ms</span></div>
+                </div>
+                <div>
+                    <div class="kpi-label">Αναπνοές (RR)</div>
+                    <div class="kpi-value" id="kpiRr">-- <span class="kpi-unit">br/m</span></div>
+                </div>
+                <div>
+                    <div class="kpi-label">Συστολική (SBP)</div>
+                    <div class="kpi-value" id="kpiSbp">-- <span class="kpi-unit">mmHg</span></div>
+                </div>
+                <div>
+                    <div class="kpi-label">Διαστολική (DBP)</div>
+                    <div class="kpi-value" id="kpiDbp">-- <span class="kpi-unit">mmHg</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card col-8">
+            <div class="card-header">Ιστορικό Κύριων Ζωτικών Σημείων (HR & SpO₂)</div>
+            <div class="chart-wrap" style="min-height: 300px;"><canvas id="mainTrendChart"></canvas></div>
+        </div>
+
+        <div class="card col-4">
+            <div class="card-header">Δείκτης Συνολικής Ευεξίας</div>
+            <div class="chart-wrap" style="min-height: 300px;"><canvas id="radarChart"></canvas></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    Chart.defaults.font.family = "'Inter', sans-serif";
+    let mainTrendChart, radarChart;
+    let ecgAnimationId;
+
+    async function fetchHistory() {
+        const token = document.getElementById('tokenInput').value.trim();
+        let url = document.getElementById('urlInput').value.trim();
+        if (!token) return alert('Βάλε Token!');
+        if (url.endsWith('/')) url = url.slice(0, -1);
+
+        try {
+            const response = await fetch(`${url}/auth/vitals`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!response.ok) throw new Error('Σφάλμα API');
+            
+            const raw = await response.json();
+            if (raw.data.length === 0) return alert('Κενή Βάση.');
+            
+            const data = raw.data.reverse();
+            const latest = data[data.length - 1]; // Η πιο πρόσφατη μέτρηση
+
+            // Update KPIs (Simulated if missing from DB)
+            document.getElementById('kpiHrv').innerHTML = `${latest.hrv || Math.round(10000/latest.heartRate)} <span class="kpi-unit">ms</span>`;
+            document.getElementById('kpiRr').innerHTML = `${latest.respiration || Math.round(latest.heartRate/4)} <span class="kpi-unit">br/m</span>`;
+            document.getElementById('kpiSbp').innerHTML = `${latest.sbp || 120} <span class="kpi-unit">mmHg</span>`;
+            document.getElementById('kpiDbp').innerHTML = `${latest.dbp || 80} <span class="kpi-unit">mmHg</span>`;
+            document.getElementById('ecgHrTag').innerText = `${latest.heartRate} bpm`;
+
+            // Start ECG Animation based on latest HR
+            startEcgAnimation(latest.heartRate);
+
+            // Extract Arrays for Charts
+            const labels = data.map(d => new Date(d.createdAt).toLocaleTimeString('el-GR', {hour:'2-digit', minute:'2-digit'}));
+            const hrs = data.map(d => d.heartRate);
+            const spo2s = data.map(d => d.spO2);
+
+            renderMainTrend(labels, hrs, spo2s);
+            
+            // Radar data (simulated for now based on last HR)
+            const stress = latest.stress || Math.min(100, (latest.heartRate-50)*1.5);
+            const fatigue = latest.fatigue || 30;
+            const hydration = latest.hydration || 75;
+            renderRadar([latest.spO2, 100 - stress, 100 - fatigue, hydration, 100 - (latest.heartRate/2)]);
+
+        } catch (e) {
+            console.error(e); alert('Αποτυχία.');
+        }
+    }
+
+    // --- ECG / PPG WAVE ANIMATION ---
+    function startEcgAnimation(bpm) {
+        const canvas = document.getElementById('ecgCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        
+        if(ecgAnimationId) cancelAnimationFrame(ecgAnimationId);
+
+        let offset = 0;
+        // Ταχύτητα κύματος εξαρτώμενη από τους παλμούς!
+        const speed = bpm / 60; 
+
+        function drawWave() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.beginPath();
+            ctx.strokeStyle = '#1e293b'; // Χρώμα γραμμής καρδιογραφήματος
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+
+            for (let x = 0; x < canvas.width; x++) {
+                // Μαθηματική προσομοίωση μορφολογίας PPG (Dicrotic Notch)
+                let t = (x + offset) * 0.05 * speed;
+                let y = Math.sin(t) * 20 
+                      + Math.sin(t * 2 + 1) * 10 
+                      + Math.cos(t * 3) * 5;
+                
+                ctx.lineTo(x, (canvas.height / 2) - y);
+            }
+            ctx.stroke();
+            offset += 3;
+            ecgAnimationId = requestAnimationFrame(drawWave);
+        }
+        drawWave();
+    }
+
+    function renderMainTrend(labels, hrs, spo2s) {
+        const ctx = document.getElementById('mainTrendChart').getContext('2d');
+        if(mainTrendChart) mainTrendChart.destroy();
+
+        mainTrendChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        type: 'line',
+                        label: 'SpO₂ (%)',
+                        data: spo2s,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: 'rgba(14, 165, 233, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: 'ySpo2'
+                    },
+                    {
+                        type: 'bar',
+                        label: 'Καρδιακός Ρυθμός (bpm)',
+                        data: hrs,
+                        backgroundColor: '#ef4444',
+                        borderRadius: 4,
+                        yAxisID: 'yHr'
+                    }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    yHr: { type: 'linear', position: 'left', min: 40, max: 140 },
+                    ySpo2: { type: 'linear', position: 'right', min: 80, max: 100, grid: {drawOnChartArea: false} }
+                }
+            }
+        });
+    }
+
+    function renderRadar(dataPoints) {
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        if(radarChart) radarChart.destroy();
+
+        radarChart = new Chart(ctx, {
+            type: 'radar',
+            data: {
+                labels: ['Οξυγόνωση', 'Ηρεμία (Anti-Stress)', 'Ενέργεια', 'Ενυδάτωση', 'Καρδιακή Άνεση'],
+                datasets: [{
+                    label: 'Δείκτης %',
+                    data: dataPoints,
+                    backgroundColor: 'rgba(37, 99, 235, 0.2)',
+                    borderColor: '#2563eb',
+                    pointBackgroundColor: '#2563eb',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { r: { min: 0, max: 100, ticks: { display: false } } }
+            }
+        });
+    }
+</script>
+</body>
+</html>

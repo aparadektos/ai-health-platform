@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Vitals | Pro Medical Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --bg-body: #f4f7fb;
+            --bg-card: #ffffff;
+            --text-dark: #0f172a;
+            --text-muted: #64748b;
+            --hr-color: #ef4444;       /* Red for Heart */
+            --spo2-color: #0ea5e9;     /* Blue for Oxygen */
+            --zone-safe: #10b981;
+            --zone-warn: #f59e0b;
+            --zone-danger: #ef4444;
+            --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+            --radius: 20px;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-dark);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .dashboard-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+        }
+
+        .title-area h1 { margin: 0; font-size: 1.8rem; font-weight: 800; letter-spacing: -0.5px; }
+        .title-area p { margin: 5px 0 0; color: var(--text-muted); font-size: 0.9rem; }
+
+        .auth-bar {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .auth-bar input {
+            padding: 10px 15px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            font-family: monospace;
+            background: #f8fafc;
+            width: 250px;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        .auth-bar input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+
+        .auth-bar button {
+            padding: 10px 20px;
+            background: #0f172a;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .auth-bar button:hover { background: #334155; transform: translateY(-1px); }
+
+        /* Grid Layout */
+        .grid-layout {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 20px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: var(--text-dark);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chart-container {
+            position: relative;
+            flex-grow: 1;
+            min-height: 250px;
+        }
+
+        /* Specific Spans */
+        .col-12 { grid-column: span 12; }
+        .col-8 { grid-column: span 8; }
+        .col-4 { grid-column: span 4; }
+        .col-6 { grid-column: span 6; }
+
+        /* Medical Tags */
+        .med-tag {
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        @media (max-width: 1024px) {
+            .col-8, .col-4, .col-6 { grid-column: span 12; }
+            .auth-bar { flex-direction: column; width: 100%; }
+            .auth-bar input { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard-container">
+        
+        <header>
+            <div class="title-area">
+                <h1>🫀 Ai Vitals Pro</h1>
+                <p>Clinical Analytics & Patient Telemetry</p>
+            </div>
+            <div class="auth-bar">
+                <input type="text" id="tokenInput" placeholder="Επικόλληση JWT Token...">
+                <input type="text" id="urlInput" value="https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev" style="display:none;">
+                <button onclick="fetchHistory()">Συγχρονισμός API</button>
+            </div>
+        </header>
+
+        <div class="grid-layout">
+            
+            <div class="card col-12">
+                <div class="card-header">
+                    <span>Καρδιοαναπνευστική Εξέλιξη (HR vs SpO₂)</span>
+                    <span class="med-tag">TIME SERIES</span>
+                </div>
+                <div class="chart-container" style="min-height: 350px;">
+                    <canvas id="combinedTimelineChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card col-6">
+                <div class="card-header">
+                    <span>Διασπορά: Σφυγμός vs Οξυγόνο</span>
+                    <span class="med-tag">SCATTER PLOT</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="scatterChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card col-3" style="grid-column: span 3;">
+                <div class="card-header">
+                    <span>Κλινικές Ζώνες Σφυγμού</span>
+                    <span class="med-tag">HISTOGRAM</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="hrBarChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card col-3" style="grid-column: span 3;">
+                <div class="card-header">
+                    <span>Επίπεδα Οξυγόνωσης</span>
+                    <span class="med-tag">DONUT</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="spo2DonutChart"></canvas>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Chart Instances
+        let combinedChart, scatterChart, hrBarChart, spo2DonutChart;
+
+        // Global Chart Defaults for sleek look
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.color = '#64748b';
+        Chart.defaults.scale.grid.color = 'rgba(0,0,0,0.03)';
+
+        async function fetchHistory() {
+            const token = document.getElementById('tokenInput').value.trim();
+            let url = document.getElementById('urlInput').value.trim();
+            
+            if (!token) { alert('⚠️ Εισάγετε το Access Token'); return; }
+            if (url.endsWith('/')) url = url.slice(0, -1);
+
+            try {
+                const response = await fetch(`${url}/auth/vitals`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) throw new Error('Σφάλμα API');
+                
+                const result = await response.json();
+                if (result.data.length === 0) {
+                    alert('Δεν υπάρχουν δεδομένα στη βάση.'); return;
+                }
+
+                const data = result.data.reverse(); // Χρονολογικά
+                
+                // Data Extraction
+                const labels = data.map(d => new Date(d.createdAt).toLocaleTimeString('el-GR', {hour:'2-digit', minute:'2-digit'}));
+                const hrs = data.map(d => d.heartRate);
+                const spo2s = data.map(d => d.spO2);
+
+                renderCombinedChart(labels, hrs, spo2s);
+                renderScatter(hrs, spo2s);
+                renderHrHistogram(hrs);
+                renderSpo2Donut(spo2s);
+
+            } catch (error) {
+                console.error(error);
+                alert('⚠️ Αποτυχία σύνδεσης με το NestJS.');
+            }
+        }
+
+        // 1. COMBINED TIMELINE (Area for HR, Line for SpO2)
+        function renderCombinedChart(labels, hrs, spo2s) {
+            const ctx = document.getElementById('combinedTimelineChart').getContext('2d');
+            if(combinedChart) combinedChart.destroy();
+
+            // Gradient for HR Area
+            let hrGradient = ctx.createLinearGradient(0, 0, 0, 400);
+            hrGradient.addColorStop(0, 'rgba(239, 68, 68, 0.4)');
+            hrGradient.addColorStop(1, 'rgba(239, 68, 68, 0.0)');
+
+            combinedChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Καρδιακός Ρυθμός (bpm)',
+                            data: hrs,
+                            borderColor: '#ef4444',
+                            backgroundColor: hrGradient,
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.4,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Οξυγόνο SpO₂ (%)',
+                            data: spo2s,
+                            borderColor: '#0ea5e9',
+                            backgroundColor: '#0ea5e9',
+                            borderWidth: 3,
+                            borderDash: [5, 5], // Διακεκομμένη γραμμή για διάκριση
+                            fill: false,
+                            tension: 0.4,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { 
+                            type: 'linear', display: true, position: 'left',
+                            title: { display: true, text: 'Heart Rate (bpm)' },
+                            min: 40, max: 140
+                        },
+                        y1: { 
+                            type: 'linear', display: true, position: 'right',
+                            title: { display: true, text: 'SpO₂ (%)' },
+                            min: 85, max: 100,
+                            grid: { drawOnChartArea: false } // Μην διπλοσχεδιάζεις το πλέγμα
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2. SCATTER PLOT (HR vs SpO2)
+        function renderScatter(hrs, spo2s) {
+            const ctx = document.getElementById('scatterChart').getContext('2d');
+            if(scatterChart) scatterChart.destroy();
+
+            // Μετατροπή σε format {x, y} για το scatter
+            const scatterData = hrs.map((hr, index) => ({
+                x: hr,
+                y: spo2s[index]
+            }));
+
+            scatterChart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Συνεδρίες',
+                        data: scatterData,
+                        backgroundColor: 'rgba(139, 92, 246, 0.6)', // Purple
+                        borderColor: '#8b5cf6',
+                        pointRadius: 6,
+                        pointHoverRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        x: { title: { display: true, text: 'Heart Rate (bpm)' }, min: 40, max: 140 },
+                        y: { title: { display: true, text: 'SpO₂ (%)' }, min: 85, max: 100 }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => `HR: ${ctx.raw.x} bpm | SpO₂: ${ctx.raw.y}%`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 3. BAR CHART (HR Distribution Zones)
+        function renderHrHistogram(hrs) {
+            const ctx = document.getElementById('hrBarChart').getContext('2d');
+            if(hrBarChart) hrBarChart.destroy();
+
+            let brady = 0, normal = 0, tachy = 0;
+            hrs.forEach(hr => {
+                if (hr < 60) brady++;
+                else if (hr <= 100) normal++;
+                else tachy++;
+            });
+
+            hrBarChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Βραδυκαρδία (<60)', 'Φυσιολογικό (60-100)', 'Ταχυκαρδία (>100)'],
+                    datasets: [{
+                        data: [brady, normal, tachy],
+                        backgroundColor: ['#3b82f6', '#10b981', '#ef4444'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }
+            });
+        }
+
+        // 4. DONUT CHART (SpO2 Safety Zones)
+        function renderSpo2Donut(spo2s) {
+            const ctx = document.getElementById('spo2DonutChart').getContext('2d');
+            if(spo2DonutChart) spo2DonutChart.destroy();
+
+            let safe = 0, warn = 0, danger = 0;
+            spo2s.forEach(o2 => {
+                if (o2 >= 95) safe++;
+                else if (o2 >= 90) warn++;
+                else danger++;
+            });
+
+            spo2DonutChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Ασφαλές (≥95%)', 'Προσοχή (90-94%)', 'Υποξία (<90%)'],
+                    datasets: [{
+                        data: [safe, warn, danger],
+                        backgroundColor: ['#10b981', '#f59e0b', '#ef4444'],
+                        borderWidth: 0,
+                        hoverOffset: 5
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    cutout: '75%', // Κάνει τον δακτύλιο πιο λεπτό και μοντέρνο
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, padding: 20 } }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

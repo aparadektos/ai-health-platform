@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Vitals | Advanced Analytics Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-gradient: linear-gradient(135deg, #2563eb, #1d4ed8);
+            --success: #10b981;
+            --success-gradient: linear-gradient(135deg, #10b981, #059669);
+            --danger: #ef4444;
+            --danger-gradient: linear-gradient(135deg, #ef4444, #dc2626);
+            --warning: #f59e0b;
+            --bg-main: #f1f5f9;
+            --bg-card: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
+            --radius: 16px;
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.02);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+            --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.05), 0 4px 6px -2px rgba(0,0,0,0.02);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Layout Structure */
+        .app-wrapper {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        header {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            padding: 16px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .brand-zone {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-logo {
+            width: 36px;
+            height: 36px;
+            background: var(--primary-gradient);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 800;
+            font-size: 1.2rem;
+        }
+
+        .brand-name {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .main-content {
+            flex: 1;
+            padding: 32px 40px;
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* Dev Config Component */
+        .config-accordion {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            margin-bottom: 32px;
+            box-shadow: var(--shadow-sm);
+            overflow: hidden;
+        }
+
+        .config-header {
+            padding: 16px 24px;
+            background: #f8fafc;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+
+        .config-body {
+            padding: 24px;
+            display: grid;
+            grid-template-columns: 2fr 1fr auto;
+            gap: 16px;
+            align-items: end;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .input-group label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-group input {
+            padding: 12px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 0.95rem;
+            background: #f8fafc;
+            color: var(--text-main);
+            font-family: monospace;
+            transition: all 0.2s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.95rem;
+            transition: all 0.2s;
+            box-shadow: 0 2px 4px rgba(37,99,235,0.2);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(37,99,235,0.3);
+        }
+
+        /* KPI Dashboard Grid */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+
+        .kpi-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+        }
+
+        .kpi-card.hr::before { background: var(--danger-gradient); }
+        .kpi-card.spo2::before { background: var(--success-gradient); }
+        .kpi-card.sessions::before { background: var(--primary-gradient); }
+
+        .kpi-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .kpi-value {
+            font-size: 2.25rem;
+            font-weight: 800;
+            margin: 12px 0 4px 0;
+            letter-spacing: -1px;
+        }
+
+        .kpi-sub {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* Charts Architecture Grid */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 32px;
+            margin-bottom: 32px;
+        }
+
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow-md);
+        }
+
+        .chart-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .chart-card-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .full-width-chart {
+            grid-column: span 2;
+        }
+
+        @media(max-width: 1024px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            .full-width-chart { grid-column: span 1; }
+            .config-body { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-wrapper">
+        <header>
+            <div class="brand-zone">
+                <div class="brand-logo">🫀</div>
+                <div class="brand-name">Ai Vitals <span style="color: var(--primary); font-weight:400;">Analytics</span></div>
+            </div>
+            <div style="font-size: 0.85rem; font-weight: 600; background: #f0fdf4; color: #16a34a; padding: 6px 12px; border-radius: 99px;">
+                ● Live Database Linked
+            </div>
+        </header>
+
+        <main class="main-content">
+            
+            <div class="config-accordion">
+                <div class="config-header" onclick="toggleConfig()">
+                    <span>⚙️ CONFIGURATION & GATEWAY SETTINGS</span>
+                    <span id="accordionArrow">▲</span>
+                </div>
+                <div class="config-body" id="configBody">
+                    <div class="input-group">
+                        <label>Secure Gateway JWT Access Token</label>
+                        <input type="text" id="tokenInput" placeholder="eyJhbGciOiJIUzI1NiIs...">
+                    </div>
+                    <div class="input-group">
+                        <label>API Endpoint Target URL</label>
+                        <input type="text" id="urlInput" value="https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev">
+                    </div>
+                    <button class="btn-primary" onclick="fetchHistory()">Sync Dashboard</button>
+                </div>
+            </div>
+
+            <div class="kpi-grid">
+                <div class="kpi-card hr">
+                    <div class="kpi-title">Μέσος Καρδιακός Ρυθμός</div>
+                    <div class="kpi-value" id="avgHr">-- <span style="font-size:1rem; font-weight:500; color:var(--text-muted)">bpm</span></div>
+                    <div class="kpi-sub" id="minMaxHr">Εύρος: --</div>
+                </div>
+                <div class="kpi-card spo2">
+                    <div class="kpi-title">Μέσο Επίπεδο Οξυγόνου</div>
+                    <div class="kpi-value" id="avgSpo2">-- <span style="font-size:1rem; font-weight:500; color:var(--text-muted)">%</span></div>
+                    <div class="kpi-sub" id="minMaxSpo2">Εύρος: --</div>
+                </div>
+                <div class="kpi-card sessions">
+                    <div class="kpi-title">Συνολικές Μετρήσεις</div>
+                    <div class="kpi-value" id="totalSessions">--</div>
+                    <div class="kpi-sub">Εγγεγραμμένα sessions στην PostgreSQL</div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                
+                <div class="chart-card full-width-chart">
+                    <div class="chart-card-header">
+                        <div class="chart-card-title">Χρονοδιάγραμμα & Τάσεις Ζωτικών Ενδείξεων</div>
+                    </div>
+                    <div style="height: 340px; position: relative;">
+                        <canvas id="timelineChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div class="chart-card-title">Κατανομή Τιμών ανά Συνεδρία</div>
+                    </div>
+                    <div style="height: 280px; position: relative;">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="chart-card">
+                    <div class="chart-card-header">
+                        <div class="chart-card-title">Ανάλυση Ζωνών Ασφαλείας SpO₂</div>
+                    </div>
+                    <div style="height: 280px; position: relative;">
+                        <canvas id="donutChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let timelineChart = null;
+        let barChart = null;
+        let donutChart = null;
+
+        function toggleConfig() {
+            const body = document.getElementById('configBody');
+            const arrow = document.getElementById('accordionArrow');
+            if (body.style.display === 'none') {
+                body.style.display = 'grid';
+                arrow.innerText = '▲';
+            } else {
+                body.style.display = 'none';
+                arrow.innerText = '▼';
+            }
+        }
+
+        async function fetchHistory() {
+            const token = document.getElementById('tokenInput').value.trim();
+            let url = document.getElementById('urlInput').value.trim();
+            
+            if (!token) { alert('⚠️ Πρέπει να εισάγεις το Access Token σου!'); return; }
+            if (url.endsWith('/')) url = url.slice(0, -1);
+
+            try {
+                const response = await fetch(`${url}/auth/vitals`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) throw new Error('CORS Error ή Μη Έγκυρο Token');
+                
+                const result = await response.json();
+                const rawData = result.data;
+                
+                if (rawData.length === 0) {
+                    alert('Δεν βρέθηκαν δεδομένα. Κάνε μερικές μετρήσεις με την κάμερα πρώτα!');
+                    return;
+                }
+
+                // Χρονολογική ταξινόμηση (από παλαιότερη σε νεότερη)
+                const data = [...rawData].reverse();
+
+                // Υπολογισμός Metrics & KPI
+                calculateKPIs(data);
+
+                // Επεξεργασία δεδομένων για Charting
+                const timestamps = data.map(item => new Date(item.createdAt).toLocaleTimeString('el-GR', {hour: '2-digit', minute:'2-digit'}));
+                const heartRates = data.map(item => item.heartRate);
+                const spo2Levels = data.map(item => item.spO2);
+
+                // Render All UI Analytics Components
+                renderTimelineChart(timestamps, heartRates, spo2Levels);
+                renderBarChart(timestamps, heartRates, spo2Levels);
+                renderDonutChart(spo2Levels);
+
+                // Αυτόματο κλείσιμο του config accordion για βέλτιστο view space
+                document.getElementById('configBody').style.display = 'none';
+                document.getElementById('accordionArrow').innerText = '▼';
+
+            } catch (error) {
+                console.error(error);
+                alert('⚠️ Αποτυχία συγχρονισμού. Επιβεβαίωσε ότι το NestJS τρέχει και το Token είναι σωστό.');
+            }
+        }
+
+        function calculateKPIs(data) {
+            const total = data.length;
+            const hrs = data.map(d => d.heartRate);
+            const spo2s = data.map(d => d.spO2);
+
+            const avgHr = hrs.reduce((a,b) => a+b, 0) / total;
+            const avgSpo2 = spo2s.reduce((a,b) => a+b, 0) / total;
+
+            document.getElementById('totalSessions').innerText = total;
+            document.getElementById('avgHr').innerHTML = `${Math.round(avgHr)} <span style="font-size:1rem; font-weight:500; color:var(--text-muted)">bpm</span>`;
+            document.getElementById('avgSpo2').innerHTML = `${avgSpo2.toFixed(1)} <span style="font-size:1rem; font-weight:500; color:var(--text-muted)">%</span>`;
+
+            document.getElementById('minMaxHr').innerText = `Εύρος: ${Math.min(...hrs)} - ${Math.max(...hrs)} bpm`;
+            document.getElementById('minMaxSpo2').innerText = `Εύρος: ${Math.min(...spo2s)}% - ${Math.max(...spo2s)}%`;
+        }
+
+        function renderTimelineChart(labels, hrData, spo2Data) {
+            const ctx = document.getElementById('timelineChart').getContext('2d');
+            if (timelineChart) timelineChart.destroy();
+
+            timelineChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Καρδιακός Ρυθμός (Heart Rate)',
+                            data: hrData,
+                            borderColor: '#ef4444',
+                            backgroundGradient: 'rgba(239, 68, 68, 0.05)',
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#ef4444',
+                            tension: 0.38,
+                            fill: true,
+                            yAxisID: 'yHr'
+                        },
+                        {
+                            label: 'Οξυγόνο (SpO₂)',
+                            data: spo2Data,
+                            borderColor: '#10b981',
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#10b981',
+                            tension: 0.38,
+                            fill: false,
+                            yAxisID: 'ySpo2'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { weight: 600 } } } },
+                    scales: {
+                        yHr: { type: 'linear', position: 'left', min: 50, max: 120, title: { display: true, text: 'bpm' } },
+                        ySpo2: { type: 'linear', position: 'right', min: 90, max: 100, title: { display: true, text: '%' }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+        }
+
+        function renderBarChart(labels, hrData, spo2Data) {
+            const ctx = document.getElementById('barChart').getContext('2d');
+            if (barChart) barChart.destroy();
+
+            // Παίρνουμε τις 6 τελευταίες μετρήσεις για να μην μπουκώνει η οθόνη
+            const slicedLabels = labels.slice(-6);
+            const slicedHr = hrData.slice(-6);
+
+            barChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: slicedLabels,
+                    datasets: [{
+                        label: 'HR ανά Session (Τελευταία 6)',
+                        data: slicedHr,
+                        backgroundColor: 'rgba(37, 99, 235, 0.85)',
+                        borderRadius: 6,
+                        borderSkipped: false,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { min: 40, max: 120 } }
+                }
+            });
+        }
+
+        function renderDonutChart(spo2Data) {
+            const ctx = document.getElementById('donutChart').getContext('2d');
+            if (donutChart) donutChart.destroy();
+
+            // Ταξινόμηση SpO2 σε ζώνες ασφαλείας
+            let normal = 0;   // 95-100%
+            let low = 0;      // < 95%
+
+            spo2Data.forEach(val => {
+                if(val >= 95) normal++;
+                else low++;
+            });
+
+            donutChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Φυσιολογικό (≥95%)', 'Υποξία (<95%)'],
+                    datasets: [{
+                        data: [normal, low],
+                        backgroundColor: ['#10b981', '#ef4444'],
+                        borderWidth: 2,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { padding: 16, boxWidth: 12 } } },
+                    cutout: '70%'
+                }
+            });
+        }
+    </script>
+</body>
+</html>

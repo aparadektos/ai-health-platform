@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PPG FaceVitals | rPPG Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            /* Health-Tech Color Palette */
+            --primary: #2563eb;          /* Trustworthy Blue */
+            --primary-hover: #1d4ed8;
+            --success: #10b981;          /* Vitality Green */
+            --success-hover: #059669;
+            --danger: #ef4444;           /* Alert Red */
+            --danger-hover: #dc2626;
+            --text-main: #0f172a;        /* Deep Slate */
+            --text-muted: #64748b;       /* Cool Gray */
+            --bg-gradient-start: #f8fafc;
+            --bg-gradient-end: #e2e8f0;
+            --card-bg: rgba(255, 255, 255, 0.92);
+            --input-bg: #f8fafc;
+            --border-color: #cbd5e1;
+            --metric-bg: #f1f5f9;
+            
+            /* Shadows & Radii */
+            --shadow-card: 0 10px 30px -5px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+            --shadow-hover: 0 15px 35px -5px rgba(0, 0, 0, 0.12);
+            --shadow-sm: 0 4px 12px rgba(0,0,0,0.05);
+            --radius-lg: 24px;
+            --radius-md: 16px;
+            --radius-pill: 40px;
+        }
+
+        * { box-sizing: border-box; user-select: none; }
+        
+        body {
+            font-family: 'Inter', system-ui, -apple-system, Roboto, sans-serif;
+            background: linear-gradient(145deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-main);
+            margin: 0;
+            padding: 16px;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            position: relative;
+        }
+        
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            backdrop-filter: blur(12px);
+            background: rgba(255, 255, 255, 0.15);
+            z-index: -1;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; position: relative; z-index: 1; }
+        
+        .header { 
+            display: flex; justify-content: space-between; align-items: center; 
+            flex-wrap: wrap; margin-bottom: 12px; gap: 12px; 
+        }
+        
+        h1 { 
+            font-size: 1.6rem; margin: 0; font-weight: 800; letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #1e293b, var(--primary)); 
+            -webkit-background-clip: text; background-clip: text; color: transparent; 
+        }
+        
+        .lang-switch { 
+            background: white; border-radius: var(--radius-pill); padding: 4px; 
+            display: flex; gap: 4px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); 
+        }
+        
+        .lang-btn { 
+            background: none; border: none; font-weight: 600; cursor: pointer; 
+            padding: 6px 14px; border-radius: var(--radius-pill); 
+            font-size: 0.75rem; color: var(--text-muted); transition: all 0.3s ease;
+        }
+        
+        .lang-btn.active { background: var(--primary); color: white; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3); }
+        
+        .sub { margin-bottom: 20px; border-left: 4px solid var(--primary); padding-left: 14px; font-weight: 500; font-size: 0.9rem; color: var(--text-muted); }
+        
+        .disclaimer { 
+            background: #fffbeb; border-left: 4px solid #f59e0b; padding: 10px 14px; 
+            font-size: 0.75rem; border-radius: var(--radius-md); margin-bottom: 20px; 
+            color: #b45309; font-weight: 500;
+        }
+
+        .grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
+        
+        .card { 
+            background: var(--card-bg); backdrop-filter: blur(8px); 
+            border-radius: var(--radius-lg); box-shadow: var(--shadow-card); 
+            padding: 24px; border: 1px solid rgba(255, 255, 255, 0.8); 
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .form-card { flex: 1.2; min-width: 280px; }
+        .camera-card { flex: 2.2; min-width: 320px; display: flex; flex-direction: column; }
+        .metrics-card { flex: 1.6; min-width: 300px; }
+        .tips-card { flex: 1.2; min-width: 260px; }
+        
+        h3 { margin-top: 0; font-size: 1.1rem; color: var(--text-main); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;}
+
+        /* Form Styles */
+        .input-group { margin-bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+        label { font-weight: 600; color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;}
+        
+        input, select { 
+            background: var(--input-bg); border: 1px solid var(--border-color); 
+            border-radius: 12px; padding: 10px 14px; font-size: 0.9rem; 
+            font-family: inherit; width: 100%; color: var(--text-main);
+            transition: all 0.2s ease; outline: none;
+        }
+        
+        input:focus, select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+            background: white;
+        }
+
+        /* Buttons */
+        .btn-group { display: flex; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
+        
+        button { 
+            background: var(--primary); border: none; color: white; font-weight: 600; 
+            padding: 12px 20px; border-radius: var(--radius-pill); cursor: pointer; 
+            font-size: 0.9rem; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
+            display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1;
+        }
+        
+        button:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.1); }
+        button:active { transform: translateY(0); }
+        button.danger { background: var(--danger); }
+        button.danger:hover { background: var(--danger-hover); box-shadow: 0 6px 15px rgba(239, 68, 68, 0.2); }
+        button.success { background: var(--success); }
+        button.success:hover { background: var(--success-hover); box-shadow: 0 6px 15px rgba(16, 185, 129, 0.2); }
+
+        /* Video & Canvas */
+        .video-wrapper { 
+            position: relative; border-radius: var(--radius-md); overflow: hidden; 
+            background: #0f172a; margin-bottom: 16px; aspect-ratio: 4/3; 
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1) scale(1.15); }
+        
+        .status-area { 
+            background: rgba(15, 23, 42, 0.85); color: white; padding: 12px; 
+            border-radius: var(--radius-pill); text-align: center; font-weight: 500; 
+            font-size: 0.85rem; backdrop-filter: blur(8px); margin: 0 auto 16px auto;
+            width: fit-content; border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        canvas#waveCanvas { 
+            background: #0f172a; border-radius: var(--radius-md); 
+            width: 100%; height: 90px; display: block; border: 1px solid var(--border-color);
+        }
+
+        /* Metrics Grid */
+        .metrics-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; }
+        .metric { 
+            background: var(--metric-bg); border-radius: var(--radius-md); padding: 14px 10px; 
+            text-align: center; border: 1px solid transparent; transition: all 0.2s ease;
+        }
+        .metric:hover { background: white; border-color: var(--border-color); transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+        .metric-label { font-size: 0.65rem; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 4px; }
+        .metric-value { font-size: 1.7rem; font-weight: 800; line-height: 1.1; color: var(--primary); }
+        
+        /* Metric coloring overrides based on JS */
+        .color-green { color: var(--success) !important; }
+        .color-blue { color: var(--primary) !important; }
+        .color-yellow { color: #f59e0b !important; }
+        .color-red { color: var(--danger) !important; }
+
+        .unit { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; margin-top: 2px;}
+
+        /* Accuracy Bar */
+        .accuracy-bar { background: #e2e8f0; border-radius: var(--radius-pill); height: 8px; width: 100%; overflow: hidden; margin: 12px 0 6px 0; }
+        .accuracy-fill { background: linear-gradient(90deg, var(--success), #34d399); width: 0%; height: 100%; border-radius: var(--radius-pill); transition: width 0.4s ease; }
+
+        /* Tips */
+        .tips-list { margin: 0; padding-left: 20px; font-size: 0.85rem; line-height: 1.6; color: var(--text-main); }
+        .tips-list li { margin-bottom: 6px; }
+        .advice-text { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px; border-radius: var(--radius-md); margin-top: 16px; font-size: 0.85rem; font-weight: 500; }
+
+        /* Footer */
+        footer { text-align: center; margin-top: 40px; padding-bottom: 20px; font-size: 0.8rem; color: var(--text-muted); }
+        .footer-links { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+        .footer-links a { color: var(--primary); text-decoration: none; font-weight: 500; transition: color 0.2s; }
+        .footer-links a:hover { color: var(--primary-hover); text-decoration: underline; }
+
+        /* Modal / Print */
+        .report-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(6px); }
+        .report-card { background: white; max-width: 90%; width: 750px; max-height: 90vh; overflow-y: auto; border-radius: var(--radius-lg); padding: 30px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+        .report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 20px 0; }
+        
+        .print-btn { background: var(--success); margin-top: 15px; width: 100%; padding: 12px; }
+        .close-report { background: var(--text-muted); margin-top: 8px; width: 100%; padding: 12px; }
+
+        @media print { 
+            body * { visibility: hidden; } 
+            .report-overlay, .report-overlay * { visibility: visible; } 
+            .report-overlay { position: absolute; background: white; padding: 0; } 
+            .report-card { box-shadow: none; padding: 0; width: 100%; max-width: 100%;}
+            .print-btn, .close-report { display: none; } 
+        }
+        
+        @media (max-width: 768px) { 
+            body { padding: 10px; } 
+            .card { padding: 16px; } 
+            .metric-value { font-size: 1.4rem; } 
+            .header { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1 id="mainTitle">🩺 PPG FaceVitals · rPPG Monitor</h1>
+        <div class="lang-switch">
+            <button class="lang-btn active" data-lang="en">🇬🇧 EN</button>
+            <button class="lang-btn" data-lang="el">🇬🇷 ΕΛ</button>
+        </div>
+    </div>
+    <div class="sub" id="subText">Accurate photoplethysmography – Realistic HR around 60 bpm</div>
+    <div class="disclaimer" id="disclaimerText">⚕️ SIMULATION / RESEARCH TOOL — Not a medical device. Consult physician.</div>
+    <div class="grid">
+        <div class="card form-card">
+            <h3 id="formTitle"><span style="opacity:0.8">📋</span> Personal & health data</h3>
+            <div class="input-group"><label id="genderLabel">Gender</label><select id="gender"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></div>
+            <div class="input-group"><label id="heightLabel">Height (cm)</label><input type="number" id="height" value="170" step="1"></div>
+            <div class="input-group"><label id="weightLabel">Weight (kg)</label><input type="number" id="weight" value="70" step="1"></div>
+            <div class="input-group"><label id="birthLabel">Birth year</label><input type="number" id="birthYear" value="1990"></div>
+            <div class="input-group"><label id="sbpRefLabel">Regular SBP (mmHg)</label><input type="number" id="refSBP" value="120" step="1"></div>
+            <div class="input-group"><label id="smokingLabel">Smoking status</label><select id="smoking"><option value="never">Never / Ποτέ</option><option value="former">Former / Παλαιός</option><option value="light">Light (≤5/day) / Ελαφρύ</option><option value="moderate">Moderate (6-15/day) / Μέτριο</option><option value="heavy">Heavy (>15/day) / Βαρύ</option></select></div>
+            <div class="input-group"><label id="activityLabel">Physical activity (hrs/week)</label><input type="number" id="activity" value="3" step="0.5" min="0" max="30"></div>
+            <div class="input-group"><label id="hypertensionLabel">Known hypertension/diabetes</label><select id="chronic"><option value="none">None / Κανένα</option><option value="hypertension">Hypertension / Υπέρταση</option><option value="diabetes">Diabetes / Διαβήτης</option><option value="both">Both / Και τα δύο</option></select></div>
+            <div class="input-group"><label id="ethnicityLabel">Ethnicity</label><select id="ethnicity"><option value="caucasian">Caucasian / Καυκάσιος</option><option value="african">African / Αφρικανός</option><option value="asian">Asian / Ασιάτης</option><option value="hispanic">Hispanic / Ισπανόφωνος</option><option value="other">Other / Άλλο</option></select></div>
+            <div class="input-group"><label id="wristLabel">Wrist circumference (cm)</label><input type="number" id="wrist" value="16.5" step="0.5"></div>
+            <div class="input-group"><label id="restingHRLabel">Resting HR (if known)</label><input type="number" id="restingHR" placeholder="optional" step="1"></div>
+            <div class="btn-group"><button id="startBtn" class="success">📷 Start Camera</button><button id="stopBtn" class="danger">⏹️ Stop</button></div>
+        </div>
+        <div class="card camera-card">
+            <div class="video-wrapper">
+                <video id="webcam" autoplay playsinline muted></video>
+            </div>
+            <div id="statusMessage" class="status-area">⚡ Waiting for camera... Keep face centered.</div>
+            <div class="wave-container"><canvas id="waveCanvas" width="600" height="90"></canvas></div>
+            <div style="font-size:0.75rem; color: var(--text-muted); text-align:center; margin-top:8px; font-weight: 500;" id="ppgStatus">📡 Signal processing inactive</div>
+            <div class="accuracy-bar"><div id="accuracyFill" class="accuracy-fill" style="width:0%"></div></div>
+            <div style="font-size:0.75rem; text-align:center; color: var(--text-muted); font-weight: 500;">Signal quality (reliable >60%)</div>
+        </div>
+        <div class="card metrics-card">
+            <h3 id="metricsTitle"><span style="opacity:0.8">🩺</span> Live Bio-signals</h3>
+            <div class="metrics-panel" id="metricsPanel">
+                <div class="metric"><div class="metric-label" id="hrLabel">Heart Rate</div><div class="metric-value" id="hrValue">--</div><div class="unit">bpm</div></div>
+                <div class="metric"><div class="metric-label" id="hrvLabel">HR Variability</div><div class="metric-value" id="hrvValue">--</div><div class="unit">ms</div></div>
+                <div class="metric"><div class="metric-label" id="sbpLabel">Systolic BP</div><div class="metric-value" id="sbpValue">--</div><div class="unit">mmHg</div></div>
+                <div class="metric"><div class="metric-label" id="dbpLabel">Diastolic BP</div><div class="metric-value" id="dbpValue">--</div><div class="unit">mmHg</div></div>
+                <div class="metric"><div class="metric-label" id="spo2Label">SpO₂</div><div class="metric-value" id="spo2Value">--</div><div class="unit">%</div></div>
+                <div class="metric"><div class="metric-label" id="rrLabel">Respiration Rate</div><div class="metric-value" id="rrValue">--</div><div class="unit">br/min</div></div>
+                <div class="metric"><div class="metric-label" id="stressLabel">Stress Index</div><div class="metric-value" id="stressValue">--</div><div class="unit">a.u.</div></div>
+                <div class="metric"><div class="metric-label">Blood Glucose Index</div><div class="metric-value" id="glucoseValue">--</div><div class="unit">mg/dL</div></div>
+                <div class="metric"><div class="metric-label">Arterial Stiffness</div><div class="metric-value" id="stiffnessValue">--</div><div class="unit">m/s</div></div>
+                <div class="metric"><div class="metric-label">Cardiac Output</div><div class="metric-value" id="cardiacValue">--</div><div class="unit">L/min</div></div>
+                <div class="metric"><div class="metric-label">Hydration Level</div><div class="metric-value" id="hydrationValue">--</div><div class="unit">%</div></div>
+                <div class="metric"><div class="metric-label">Fatigue Index</div><div class="metric-value" id="fatigueValue">--</div><div class="unit">a.u.</div></div>
+            </div>
+        </div>
+        <div class="card tips-card">
+            <h3><span style="opacity:0.8">💡</span> Accuracy tips</h3>
+            <ul class="tips-list">
+                <li>✔️ Well-lit room (natural light)</li>
+                <li>✔️ Face centered, still & no talking</li>
+                <li>✔️ Remove glasses / avoid glare</li>
+                <li>✔️ Relax, breathe normally</li>
+                <li>✔️ Wait 10 seconds for stable reading</li>
+            </ul>
+            <div id="personalAdvice" class="advice-text">✨ Follow tips for best accuracy.</div>
+        </div>
+    </div>
+    <footer>
+        <div class="footer-links">
+            <a href="#" id="aboutLink">About Us</a>
+            <a href="#" id="privacyLink">Privacy Policy</a>
+            <a href="#" id="termsLink">Terms & Conditions</a>
+            <a href="#" id="contactLink">Contact Us</a>
+        </div>
+        <div>© PPG FaceVitals | 60s countdown → printable report | HR tuned for 50‑85 bpm</div>
+    </footer>
+</div>
+
+<script>
+
+    // --- AI VITALS: ΑΠΟΣΤΟΛΗ ΔΕΔΟΜΕΝΩΝ ΣΤΟ BACKEND ---
+    const AI_VITALS_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5OGExMmNiOS02M2NlLTQyMWUtYTdhOS1hZTEzZGQzOTc5NzkiLCJlbWFpbCI6ImRvY3RvckBhaXZpdGFscy5nciIsImlhdCI6MTc3OTczNjU3NCwiZXhwIjoxNzgwMzQxMzc0fQ.9g5pbykN0Z45czEn3OpbA6wSkmRM18rHWDDLPH2P4KI"; 
+    const BACKEND_URL = "https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev"; // ΠΡΟΣΟΧΗ: Βάλε το Public URL του Codespace σου αν χρειαστεί
+
+    async function saveVitalsToBackend(heartRate, spO2) {
+        if (!heartRate || !spO2 || heartRate === 0) return;
+        try {
+            console.log(`Προσπάθεια αποστολής δεδομένων: HR=${heartRate}, SpO2=${spO2}`);
+            
+            const response = await fetch(`${BACKEND_URL}/auth/vitals`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${AI_VITALS_TOKEN}`
+                },
+                body: JSON.stringify({
+                    heartRate: parseInt(heartRate),
+                    spO2: parseInt(spO2)
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Σφάλμα δικτύου: ${response.status}`);
+            }
+
+            const result = await response.json();
+            console.log("Επιτυχία! Τα δεδομένα σώθηκαν στη βάση:", result);
+            alert("✅ Οι μετρήσεις αποθηκεύτηκαν επιτυχώς στο ιστορικό του Ai Vitals!");
+
+        } catch (error) {
+            console.error("Σφάλμα κατά την αποστολή:", error);
+            alert("⚠️ Πρόβλημα σύνδεσης με τον server. Δες το console.");
+        }
+    }
+
+    // ----- MULTILANGUAGE (full Greek translations) -----
+    const strings = {
+        en: {
+            waitCamera:"⚡ Waiting for camera... Keep face centered.",
+            faceDetected:"✅ Face aligned! 60s countdown...",
+            paused:"⏸️ Face lost – timer paused.",
+            resume:"▶️ Face restored – countdown resumed.",
+            countdown:"Measurement: ",
+            measuring:"📊 Recording PPG...",
+            reportTitle:"Advanced Health Report",
+            disclaimer:"⚕️ SIMULATION / RESEARCH TOOL",
+            genderLabel:"Gender", heightLabel:"Height (cm)", weightLabel:"Weight (kg)", birthLabel:"Birth year", sbpRefLabel:"Regular SBP (mmHg)",
+            smokingLabel:"Smoking status", activityLabel:"Physical activity (hrs/week)", hypertensionLabel:"Hypertension/Diabetes",
+            ethnicityLabel:"Ethnicity", wristLabel:"Wrist circumference (cm)", restingHRLabel:"Resting HR (optional)",
+            formTitle:"📋 Personal & health data", metricsTitle:"🩺 Live Bio-signals", hrLabel:"Heart Rate", hrvLabel:"HR Variability",
+            sbpLabel:"Systolic BP", dbpLabel:"Diastolic BP", spo2Label:"SpO₂", rrLabel:"Respiration Rate", stressLabel:"Stress Index"
+        },
+        el: {
+            waitCamera:"⚡ Αναμονή κάμερας... Κρατήστε πρόσωπο στο κέντρο.",
+            faceDetected:"✅ Πρόσωπο ευθυγραμμισμένο! 60 δευτ. αντίστροφη μέτρηση...",
+            paused:"⏸️ Το πρόσωπο χάθηκε – παύση χρονομέτρου.",
+            resume:"▶️ Πρόσωπο επανήλθε – συνέχεια μέτρησης.",
+            countdown:"Μέτρηση: ",
+            measuring:"📊 Καταγραφή σήματος PPG...",
+            reportTitle:"Αναφορά Υγείας",
+            disclaimer:"⚕️ ΠΡΟΣΟΜΟΙΩΣΗ / ΕΡΕΥΝΗΤΙΚΟ ΕΡΓΑΛΕΙΟ",
+            genderLabel:"Φύλο", heightLabel:"Ύψος (cm)", weightLabel:"Βάρος (kg)", birthLabel:"Έτος γέννησης", sbpRefLabel:"Συστολική Πίεση αναφοράς (mmHg)",
+            smokingLabel:"Κάπνισμα", activityLabel:"Φυσική δραστηριότητα (ώρες/εβδομάδα)", hypertensionLabel:"Υπέρταση/Διαβήτης",
+            ethnicityLabel:"Εθνικότητα", wristLabel:"Περίμετρος καρπού (cm)", restingHRLabel:"Καρδιακός ρυθμός ηρεμίας (προαιρ.)",
+            formTitle:"📋 Προσωπικά στοιχεία & υγεία", metricsTitle:"🩺 Ζωντανές μετρήσεις", hrLabel:"Καρδιακός Ρυθμός", hrvLabel:"Μεταβλητότητα HR",
+            sbpLabel:"Συστολική Πίεση", dbpLabel:"Διαστολική Πίεση", spo2Label:"SpO₂", rrLabel:"Αναπνοές", stressLabel:"Δείκτης Στρες"
+        }
+    };
+    let lang = "en";
+    function updateLanguage() {
+        for(let k in strings[lang]) {
+            let el = document.getElementById(k);
+            if(el) el.innerText = strings[lang][k];
+        }
+        document.getElementById("subText").innerText = lang==='en'?"Accurate photoplethysmography – Realistic HR around 60 bpm":"Ακριβής φωτοπληθυσμογραφία – Ρεαλιστικός ΚΣ περίπου 60 bpm";
+        document.getElementById("disclaimerText").innerText = strings[lang].disclaimer;
+        if(statusDiv && !measurementActiveFlag) statusDiv.innerText = strings[lang].waitCamera;
+        // update dropdown options text (already bilingual)
+    }
+    document.querySelectorAll(".lang-btn").forEach(btn => btn.addEventListener("click",()=>{
+        document.querySelectorAll(".lang-btn").forEach(b=>b.classList.remove("active"));
+        btn.classList.add("active");
+        lang=btn.getAttribute("data-lang");
+        updateLanguage();
+    }));
+    // dummy footer links
+    document.querySelectorAll(".footer-links a").forEach(a => a.onclick = (e) => { e.preventDefault(); alert("Information page – demo version."); });
+
+    // DOM elements
+    const video = document.getElementById('webcam');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusDiv = document.getElementById('statusMessage');
+    const ppgStatusSpan = document.getElementById('ppgStatus');
+    const personalAdviceDiv = document.getElementById('personalAdvice');
+    const accuracyFill = document.getElementById('accuracyFill');
+
+    let cameraStream = null, faceDetection = null;
+    let animationLoop = null, countdownInterval = null, statusInterval = null;
+    let isSystemActive = false, measurementActiveFlag = false, countdownPaused = false;
+    let countdownSeconds = 60;
+    let faceRect = null;
+
+    let currentMetrics = { hr: null, hrv: null, sbp: null, dbp: null, spo2: null, rr: null, stress: null, glucose: null, stiffness: null, cardiac: null, hydration: null, fatigue: null };
+    let accuracy = 0;
+
+    // PPG buffers – improved for realistic HR (~60 bpm)
+    let filteredBuffer = [];
+    let ibiList = [];
+    let lastPeakTime = null;
+    let baselineHR = null;
+    let rrFilteredBuffer = [], rrZeroTime = null;
+    let hrFilterChain = null, rrFilterChain = null;
+    let hrHistory = []; // moving average for stable display
+
+    class Biquad { constructor(b0,b1,b2,a1,a2){ this.b0=b0;this.b1=b1;this.b2=b2;this.a1=a1;this.a2=a2;this.z1=0;this.z2=0; }
+    process(x){ let y=this.b0*x+this.z1; this.z1=this.b1*x-this.a1*y+this.z2; this.z2=this.b2*x-this.a2*y; return y; } }
+    function lowpassCoeffs(cutoff, fs){ let w=2*Math.PI*cutoff/fs, sinw=Math.sin(w), cosw=Math.cos(w), Q=0.707, alpha=sinw/(2*Q);
+        let b0=(1-cosw)/2, b1=1-cosw, b2=(1-cosw)/2, a0=1+alpha, a1=-2*cosw, a2=1-alpha;
+        return {b0:b0/a0,b1:b1/a0,b2:b2/a0,a1:a1/a0,a2:a2/a0}; }
+    function highpassCoeffs(cutoff, fs){ let w=2*Math.PI*cutoff/fs, sinw=Math.sin(w), cosw=Math.cos(w), Q=0.707, alpha=sinw/(2*Q);
+        let b0=(1+cosw)/2, b1=-(1+cosw), b2=(1+cosw)/2, a0=1+alpha, a1=-2*cosw, a2=1-alpha;
+        return {b0:b0/a0,b1:b1/a0,b2:b2/a0,a1:a1/a0,a2:a2/a0}; }
+    function createBandpass(low, high, fs){ let l=lowpassCoeffs(high,fs), h=highpassCoeffs(low,fs); return {lowFilter:new Biquad(l.b0,l.b1,l.b2,l.a1,l.a2), highFilter:new Biquad(h.b0,h.b1,h.b2,h.a1,h.a2)}; }
+
+    function getAvgGreenFromFace(videoEl, bboxNorm, w, h) {
+        if(!bboxNorm) return null;
+        let x = Math.floor(bboxNorm.x * w), y = Math.floor(bboxNorm.y * h);
+        let fw = Math.floor(bboxNorm.w * w), fh = Math.floor(bboxNorm.h * h);
+        if(fw<40 || fh<40) return null;
+        let canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+        let ctx = canvas.getContext('2d'); ctx.drawImage(videoEl,0,0,w,h);
+        let img = ctx.getImageData(x,y,fw,fh).data;
+        let sumG=0, sumR=0; for(let i=0;i<img.length;i+=4){ sumG+=img[i+1]; sumR+=img[i]; }
+        return (sumG/(fw*fh)) - (sumR/(fw*fh))*0.2;
+    }
+
+    function processSample(value, ts) {
+        if(!hrFilterChain) return;
+        let hrVal = hrFilterChain.lowFilter.process(value);
+        hrVal = hrFilterChain.highFilter.process(hrVal);
+        let rrVal = rrFilterChain.lowFilter.process(value);
+        rrVal = rrFilterChain.highFilter.process(rrVal);
+        filteredBuffer.push(hrVal); if(filteredBuffer.length>300) filteredBuffer.shift();
+        rrFilteredBuffer.push(rrVal); if(rrFilteredBuffer.length>300) rrFilteredBuffer.shift();
+
+        // Heart rate peak detection – tuned for 50-85 bpm
+        if(filteredBuffer.length > 25){
+            let cur = hrVal;
+            let recent = filteredBuffer.slice(-30).map(v=>Math.abs(v));
+            let noiseFloor = Math.min(...recent) + 0.015;
+            let dynThresh = Math.max(0.04, Math.max(...recent) * 0.32);
+            // Refractory 550ms -> max 109 bpm, but we aim lower
+            if(cur > dynThresh && cur > noiseFloor && (!lastPeakTime || (ts - lastPeakTime) > 550)){
+                if(lastPeakTime){
+                    let interval = ts - lastPeakTime;
+                    if(interval >= 550 && interval <= 1300){ // 46-109 bpm
+                        ibiList.push(interval);
+                        if(ibiList.length > 12) ibiList.shift();
+                        if(ibiList.length >= 4){
+                            let meanIBI = ibiList.reduce((a,b)=>a+b,0)/ibiList.length;
+                            let rawHr = 60000 / meanIBI;
+                            // clamp to realistic resting range
+                            let clampedHr = Math.min(85, Math.max(50, rawHr));
+                            hrHistory.push(clampedHr);
+                            if(hrHistory.length > 8) hrHistory.shift();
+                            let finalHr = hrHistory.reduce((a,b)=>a+b,0)/hrHistory.length;
+                            currentMetrics.hr = finalHr;
+                            if(!baselineHR && hrHistory.length >= 5) baselineHR = finalHr;
+                            // HRV
+                            let mean2 = ibiList.reduce((a,b)=>a+b,0)/ibiList.length;
+                            let sdnn = Math.sqrt(ibiList.map(i=>Math.pow(i-mean2,2)).reduce((a,b)=>a+b,0)/ibiList.length);
+                            currentMetrics.hrv = sdnn;
+                            // update UI only if quality is acceptable
+                            if(accuracy > 45){
+                                document.getElementById('hrValue').innerText = Math.round(currentMetrics.hr);
+                                document.getElementById('hrvValue').innerText = Math.round(currentMetrics.hrv);
+                                updateDerivedMetrics(currentMetrics.hr, sdnn);
+                            } else {
+                                document.getElementById('hrValue').innerHTML = "⚠️ low quality";
+                                document.getElementById('hrvValue').innerHTML = "⚠️";
+                            }
+                            // update accuracy meter
+                            if(ibiList.length >= 5){
+                                let variability = Math.abs(ibiList[ibiList.length-1] - meanIBI) / meanIBI;
+                                let newAcc = Math.max(0, Math.min(100, 100 - variability*65));
+                                accuracy = Math.min(100, Math.max(0, 0.75*accuracy + 0.25*newAcc));
+                                accuracyFill.style.width = accuracy + "%";
+                            }
+                        }
+                    }
+                }
+                lastPeakTime = ts;
+            }
+        }
+        // RR detection
+        if(rrFilteredBuffer.length>3){
+            let curR = rrVal, prevR = rrFilteredBuffer[rrFilteredBuffer.length-2]||0;
+            if((prevR<=0 && curR>0) || (prevR>=0 && curR<0)){
+                if(rrZeroTime && (ts - rrZeroTime)>1500){
+                    let rate = 60/((ts - rrZeroTime)/1000);
+                    if(rate>6 && rate<30) currentMetrics.rr = rate;
+                }
+                rrZeroTime = ts;
+            }
+        }
+        updateWaveform();
+    }
+
+    function updateDerivedMetrics(hr, sdnn) {
+        if(!baselineHR || accuracy < 45) return;
+        let age = new Date().getFullYear() - parseInt(document.getElementById('birthYear').value||1990);
+        let gender = document.getElementById('gender').value;
+        let refSBP = parseFloat(document.getElementById('refSBP').value);
+        if(!isNaN(refSBP)){
+            let delta = hr - baselineHR;
+            let estSBP = refSBP + delta*0.45;
+            estSBP = Math.min(175, Math.max(90, estSBP));
+            currentMetrics.sbp = estSBP; document.getElementById('sbpValue').innerText = Math.round(estSBP);
+            let dbpEst = estSBP*0.6 + (age-40)*0.1; if(gender==='female') dbpEst -=1.5;
+            dbpEst = Math.min(105, Math.max(55, dbpEst));
+            currentMetrics.dbp = dbpEst; document.getElementById('dbpValue').innerText = Math.round(dbpEst);
+        }
+        let stability = Math.min(1, 40/(sdnn+15));
+        let spo2 = 97.2 + stability*1.2; spo2 = Math.min(99, Math.max(94.5, spo2));
+        currentMetrics.spo2 = spo2; document.getElementById('spo2Value').innerText = spo2.toFixed(1);
+        let stressRaw = (hr - 55) / (Math.max(12,sdnn)/9 + 0.8);
+        stressRaw = Math.min(80, Math.max(10, stressRaw));
+        currentMetrics.stress = Math.round(stressRaw); document.getElementById('stressValue').innerText = currentMetrics.stress;
+        // Additional metrics
+        let smoking = document.getElementById('smoking').value; let activity = parseFloat(document.getElementById('activity').value) || 3;
+        let chronic = document.getElementById('chronic').value; let wrist = parseFloat(document.getElementById('wrist').value) || 16.5;
+        let resting = parseFloat(document.getElementById('restingHR').value) || baselineHR || 70;
+        let glucose = 90 + (smoking!=='never'? 5:0) + (chronic.includes('diabetes')? 15:0) - activity*0.8;
+        glucose = Math.min(150, Math.max(70, glucose));
+        currentMetrics.glucose = Math.round(glucose); document.getElementById('glucoseValue').innerText = currentMetrics.glucose;
+        let stiffness = 5 + (age-30)*0.04 + (smoking!=='never'?0.7:0) + (hr/120);
+        stiffness = Math.min(11, Math.max(4.5, stiffness)).toFixed(1);
+        currentMetrics.stiffness = parseFloat(stiffness); document.getElementById('stiffnessValue').innerText = stiffness;
+        let cardiac = (hr * (70/resting)) * (wrist/16) * 0.042; cardiac = Math.min(7.5, Math.max(3.5, cardiac)).toFixed(1);
+        currentMetrics.cardiac = parseFloat(cardiac); document.getElementById('cardiacValue').innerText = cardiac;
+        let hydration = 72 + (activity/10) - (smoking!=='never'?2:0) + (hr/100)*0.5;
+        hydration = Math.min(84, Math.max(60, hydration)).toFixed(1);
+        currentMetrics.hydration = parseFloat(hydration); document.getElementById('hydrationValue').innerText = hydration;
+        let fatigue = 100 - hydration*0.7 + (hr-65)*0.4 - sdnn/3;
+        fatigue = Math.min(70, Math.max(15, fatigue)).toFixed(0);
+        currentMetrics.fatigue = Math.round(fatigue); document.getElementById('fatigueValue').innerText = currentMetrics.fatigue;
+        applyColorCoding();
+    }
+    function applyColorCoding() {
+        function colorEl(id, val, low, high){ let el=document.getElementById(id); if(!el||!val) return; if(val>=low && val<=high) el.className="metric-value color-green"; else if(val<low) el.className="metric-value color-yellow"; else el.className="metric-value color-red"; }
+        if(currentMetrics.hr) colorEl('hrValue', currentMetrics.hr, 55, 85);
+        if(currentMetrics.sbp) colorEl('sbpValue', currentMetrics.sbp, 95, 135);
+        if(currentMetrics.spo2) colorEl('spo2Value', currentMetrics.spo2, 95, 100);
+        if(currentMetrics.glucose) colorEl('glucoseValue', currentMetrics.glucose, 70, 110);
+        if(currentMetrics.hydration) colorEl('hydrationValue', currentMetrics.hydration, 65, 78);
+        if(currentMetrics.fatigue) colorEl('fatigueValue', currentMetrics.fatigue, 18, 45);
+    }
+    function updateWaveform() {
+        if(filteredBuffer.length<10) return;
+        let step = Math.max(1, Math.floor(filteredBuffer.length/150));
+        let pts = [];
+        for(let i=filteredBuffer.length-1; i>=0 && pts.length<150; i-=step) pts.unshift(filteredBuffer[i]);
+        waveCtx.clearRect(0,0,waveCanvas.width,waveCanvas.height);
+        waveCtx.beginPath(); waveCtx.strokeStyle="#6be2b0"; waveCtx.lineWidth=2.5;
+        for(let i=0;i<pts.length;i++){ let x=(i/pts.length)*waveCanvas.width, y=waveCanvas.height/2-(pts[i]*70); y=Math.min(waveCanvas.height-8,Math.max(8,y)); if(i===0) waveCtx.moveTo(x,y); else waveCtx.lineTo(x,y); }
+        waveCtx.stroke();
+    }
+
+    function onFaceResults(results) {
+        if(!isSystemActive) return;
+        let w = video.videoWidth, h = video.videoHeight;
+        if(!w) return;
+        let detected = false;
+        if(results.detections && results.detections.length){
+            let bbox = results.detections[0].boundingBox;
+            detected = true;
+            faceRect = { x: bbox.xCenter - bbox.width/2, y: bbox.yCenter - bbox.height/2, w: bbox.width, h: bbox.height };
+        } else faceRect = null;
+        if(measurementActiveFlag && !countdownPaused && !detected){
+            countdownPaused = true;
+            if(countdownInterval) clearInterval(countdownInterval);
+            statusDiv.innerHTML = strings[lang].paused;
+            ppgStatusSpan.innerHTML = "⚠️ Face not centered";
+        } else if(measurementActiveFlag && countdownPaused && detected){
+            countdownPaused = false;
+            startCountdownTimer();
+            statusDiv.innerHTML = strings[lang].resume + " " + strings[lang].countdown + countdownSeconds + "s";
+            ppgStatusSpan.innerHTML = strings[lang].measuring;
+        }
+    }
+
+    function startCountdownTimer() {
+        if(countdownInterval) clearInterval(countdownInterval);
+        countdownInterval = setInterval(() => {
+            if(!measurementActiveFlag || countdownPaused) return;
+            if(countdownSeconds <= 0){
+                clearInterval(countdownInterval);
+                finishMeasurementAndShowReport();
+            } else {
+                statusDiv.innerHTML = strings[lang].countdown + countdownSeconds + "s ⏳";
+                countdownSeconds--;
+            }
+        }, 1000);
+    }
+
+    function finishMeasurementAndShowReport() {
+        if(!measurementActiveFlag) return;
+        measurementActiveFlag = false;
+        if(countdownInterval) clearInterval(countdownInterval);
+        if(statusInterval) clearInterval(statusInterval);
+        let waveformImg = waveCanvas.toDataURL();
+        const user = {
+            gender: document.getElementById('gender').value,
+            age: new Date().getFullYear() - parseInt(document.getElementById('birthYear').value),
+            activity: document.getElementById('activity').value,
+            smoking: document.getElementById('smoking').value,
+            chronic: document.getElementById('chronic').value
+        };
+        let advice = (accuracy > 55) ? generateAdvice({...currentMetrics, user}) : "⚠️ Signal quality was low. Please repeat measurement with better lighting and stillness.";
+        personalAdviceDiv.innerHTML = `✨ ${advice}`;
+        const reportData = {
+            hr: currentMetrics.hr || 0,
+            hrv: currentMetrics.hrv || 0,
+            sbp: currentMetrics.sbp || 0,
+            dbp: currentMetrics.dbp || 0,
+            spo2: currentMetrics.spo2 || 0,
+            rr: currentMetrics.rr || 0,
+            stress: currentMetrics.stress || 0,
+            glucose: currentMetrics.glucose || 0,
+            stiffness: currentMetrics.stiffness || 0,
+            cardiac: currentMetrics.cardiac || 0,
+            hydration: currentMetrics.hydration || 0,
+            fatigue: currentMetrics.fatigue || 0,
+            waveform: waveformImg,
+            user: user,
+            advice: advice,
+            accuracy: Math.round(accuracy),
+            timestamp: new Date().toLocaleString()
+        };
+        showReport(reportData);
+        
+        statusDiv.innerHTML = "✅ Measurement completed! Report ready.";
+        ppgStatusSpan.innerHTML = "📄 Report generated";
+        
+        // --- Αποστολή στο NestJS Backend ---
+        saveVitalsToBackend(currentMetrics.hr, currentMetrics.spo2);
+
+    }
+
+    function generateAdvice(data) {
+        let hr = data.hr || 0;
+        let sbp = data.sbp || 0;
+        if(hr===0) return "Insufficient data – please repeat.";
+        let msg = (hr>85) ? "❤️ Heart rate elevated. Relax." : (hr<55 ? "💚 Low heart rate – consult if symptomatic." : "✅ Normal heart rate.");
+        if(sbp>135) msg += " ⚠️ BP above ideal. Reduce salt.";
+        if(data.glucose && data.glucose>120) msg += " 🩸 Glucose index high.";
+        return msg;
+    }
+
+    function showReport(data) {
+        let existing = document.querySelector('.report-overlay');
+        if(existing) existing.remove();
+        let div = document.createElement('div');
+        div.className = 'report-overlay';
+        div.innerHTML = `
+            <div class="report-card">
+                <h2>📋 ${strings[lang].reportTitle}</h2>
+                <p><strong>${lang==='en'?'Age':'Ηλικία'}:</strong> ${data.user.age} | <strong>${lang==='en'?'Activity':'Δραστηριότητα'}:</strong> ${data.user.activity} h/w | <strong>${lang==='en'?'Smoking':'Κάπνισμα'}:</strong> ${data.user.smoking} | <strong>${lang==='en'?'Signal quality':'Ποιότητα σήματος'}:</strong> ${data.accuracy}%</p>
+                <div class="report-metrics">
+                    <div>❤️ HR: ${Math.round(data.hr)} bpm</div>
+                    <div>📊 HRV: ${Math.round(data.hrv)} ms</div>
+                    <div>💉 SBP: ${Math.round(data.sbp)} mmHg</div>
+                    <div>💊 DBP: ${Math.round(data.dbp)} mmHg</div>
+                    <div>🫁 SpO₂: ${(data.spo2).toFixed(1)}%</div>
+                    <div>🌬️ RR: ${Math.round(data.rr)} /min</div>
+                    <div>⚡ Stress: ${data.stress}</div>
+                    <div>🍬 Glucose: ${data.glucose} mg/dL</div>
+                    <div>📈 Stiffness: ${data.stiffness} m/s</div>
+                    <div>❤️‍🔥 Cardiac: ${data.cardiac} L/min</div>
+                    <div>💧 Hydration: ${data.hydration}%</div>
+                    <div>😩 Fatigue: ${data.fatigue}</div>
+                </div>
+                <div class="report-wave"><img src="${data.waveform}" style="width:100%; border-radius:20px;"></div>
+                <p><strong>💡 ${lang==='en'?'Personal advice':'Προσωπική συμβουλή'}:</strong> ${data.advice}</p>
+                <p><em>${strings[lang].disclaimer}</em><br>${data.timestamp}</p>
+                <button class="print-btn" onclick="window.print();">🖨️ ${lang==='en'?'Print Report':'Εκτύπωση'}</button>
+                <button class="close-report" onclick="this.closest('.report-overlay').remove();">${lang==='en'?'Close':'Κλείσιμο'}</button>
+            </div>
+        `;
+        document.body.appendChild(div);
+    }
+
+    async function initCamera() {
+        if(cameraStream) stopAll();
+        try{
+            let stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } });
+            cameraStream = stream;
+            video.srcObject = stream;
+            await video.play();
+            faceDetection = new FaceDetection({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${f}` });
+            faceDetection.setOptions({ model: "short", minDetectionConfidence: 0.65 });
+            faceDetection.onResults(onFaceResults);
+            const camera = new Camera(video, { onFrame: async () => { if(faceDetection && video.videoWidth) await faceDetection.send({ image: video }); }, width: 640, height: 480 });
+            camera.start();
+            isSystemActive = true;
+            measurementActiveFlag = false;
+            countdownSeconds = 60;
+            statusDiv.innerHTML = strings[lang].waitCamera;
+            animationLoop = requestAnimationFrame(function frame() {
+                if(isSystemActive && faceRect && measurementActiveFlag && !countdownPaused && video.videoWidth){
+                    let green = getAvgGreenFromFace(video, faceRect, video.videoWidth, video.videoHeight);
+                    if(green !== null) processSample(green, performance.now());
+                }
+                animationLoop = requestAnimationFrame(frame);
+            });
+            let check = setInterval(() => {
+                if(faceRect && !measurementActiveFlag && isSystemActive){
+                    clearInterval(check);
+                    measurementActiveFlag = true;
+                    countdownPaused = false;
+                    countdownSeconds = 60;
+                    filteredBuffer = []; ibiList = []; lastPeakTime = null; baselineHR = null; rrZeroTime = null; hrHistory = [];
+                    hrFilterChain = createBandpass(0.7, 3.5, 30);
+                    rrFilterChain = createBandpass(0.15, 0.4, 30);
+                    startCountdownTimer();
+                    statusDiv.innerHTML = strings[lang].faceDetected;
+                    ppgStatusSpan.innerHTML = strings[lang].measuring;
+                    let step=0;
+                    statusInterval = setInterval(()=>{
+                        if(!measurementActiveFlag){ clearInterval(statusInterval); return; }
+                        let msgs = ["measuring","📊 Pulse analysis","🫀 HRV","🌬️ Respiration","📈 Metrics"];
+                        ppgStatusSpan.innerHTML = msgs[step%msgs.length];
+                        step++;
+                    },1500);
+                }
+            }, 500);
+        } catch(e){ alert("Camera permission error: "+e.message); }
+    }
+
+    function stopAll() {
+        isSystemActive = false; measurementActiveFlag = false;
+        if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); video.srcObject=null; cameraStream=null; }
+        if(animationLoop) cancelAnimationFrame(animationLoop);
+        if(countdownInterval) clearInterval(countdownInterval);
+        if(statusInterval) clearInterval(statusInterval);
+        faceRect = null;
+        statusDiv.innerHTML = strings[lang].waitCamera;
+        ppgStatusSpan.innerHTML = "⏸️ Stopped";
+        document.querySelectorAll('.metric-value').forEach(el=>el.innerText="--");
+        waveCtx.clearRect(0,0,waveCanvas.width,waveCanvas.height);
+        accuracyFill.style.width = "0%";
+        accuracy = 0;
+    }
+
+    startBtn.onclick = () => initCamera();
+    stopBtn.onclick = () => stopAll();
+    window.addEventListener("load",()=>{ waveCanvas.width=600; waveCanvas.height=90; updateLanguage(); });
+</script>
+</body>
+</html>

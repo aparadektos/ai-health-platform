@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Vitals | Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        h1 { color: #2563eb; text-align: center; font-weight: 800; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .config-section { background: #e2e8f0; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
+        label { font-weight: 600; font-size: 0.9em; color: #475569; display: block; margin-top: 10px; }
+        input { width: 100%; padding: 10px; margin-top: 5px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-family: monospace;}
+        button { background: #2563eb; color: white; border: none; padding: 12px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; font-size: 1.1em; transition: 0.2s;}
+        button:hover { background: #1d4ed8; }
+        canvas { max-width: 100%; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Ai Vitals Dashboard</h1>
+
+        <div class="config-section">
+            <label>Επικόλληση του Access Token σου:</label>
+            <input type="text" id="tokenInput" placeholder="eyJhbGciOiJIUzI1NiIs...">
+            
+            <label>Backend URL:</label>
+            <input type="text" id="urlInput" value="https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev">
+            
+            <button onclick="fetchHistory()">Ανάκτηση Ιστορικού</button>
+        </div>
+
+        <div class="card">
+            <canvas id="vitalsChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        async function fetchHistory() {
+            const token = document.getElementById('tokenInput').value.trim();
+            let url = document.getElementById('urlInput').value.trim();
+            
+            if (!token) { alert('⚠️ Πρέπει να βάλεις το Access Token σου πρώτα!'); return; }
+            if (url.endsWith('/')) url = url.slice(0, -1);
+
+            try {
+                // Κάνουμε GET request στο endpoint που φτιάξαμε
+                const response = await fetch(`${url}/auth/vitals`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) throw new Error('Σφάλμα σύνδεσης ή μη έγκυρο Token');
+                
+                const result = await response.json();
+                
+                if (result.data.length === 0) {
+                    alert('Δεν βρέθηκαν μετρήσεις στη βάση. Κάνε πρώτα μια μέτρηση με την κάμερα!'); return;
+                }
+
+                // Γυρίζουμε τον πίνακα ανάποδα για να εμφανίζονται χρονολογικά (από τα παλιά στα νέα)
+                const data = result.data.reverse(); 
+
+                // Διαχωρισμός δεδομένων για το Chart.js
+                const labels = data.map(item => new Date(item.createdAt).toLocaleTimeString('el-GR', {hour: '2-digit', minute:'2-digit'}));
+                const heartRates = data.map(item => item.heartRate);
+                const spo2Levels = data.map(item => item.spO2);
+
+                renderChart(labels, heartRates, spo2Levels);
+
+            } catch (error) {
+                console.error(error);
+                alert('⚠️ Αποτυχία φόρτωσης. Έλεγξε το Token και το URL.');
+            }
+        }
+
+        function renderChart(labels, heartRates, spo2Levels) {
+            const ctx = document.getElementById('vitalsChart').getContext('2d');
+            
+            // Καθαρίζουμε το παλιό γράφημα αν υπάρχει
+            if (myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Καρδιακός Ρυθμός (bpm)',
+                            data: heartRates,
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            borderWidth: 3,
+                            tension: 0.4, // Καμπύλωση της γραμμής
+                            fill: true
+                        },
+                        {
+                            label: 'Οξυγόνο SpO2 (%)',
+                            data: spo2Levels,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            borderWidth: 3,
+                            tension: 0.4,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { 
+                        title: { display: true, text: 'Πορεία Ζωτικών Ενδείξεων', font: { size: 18 } } 
+                    },
+                    scales: { 
+                        y: { min: 40, max: 130 } // Προσαρμογή του άξονα Υ για ρεαλιστικές τιμές
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>

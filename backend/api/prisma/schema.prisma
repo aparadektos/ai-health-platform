@@ -1,0 +1,27 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  password     String
+  // Προσθέτουμε τη σχέση: Ένας χρήστης έχει πολλές μετρήσεις
+  measurements Measurement[] 
+}
+
+model Measurement {
+  id        String   @id @default(uuid())
+  heartRate Int
+  spO2      Int
+  createdAt DateTime @default(now())
+  
+  // Κλειδί που δείχνει σε ποιον χρήστη ανήκει η μέτρηση
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+}
