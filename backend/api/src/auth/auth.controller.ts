@@ -6,23 +6,28 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 export class AuthController {
   constructor(private authService: AuthService) {}
 
-  @Post('register')
-  register(@Body() body: any) {
-    return this.authService.register(body.email, body.password);
+  @Post('register-patient')
+  async registerPatient(@Body() body: any) {
+    return await this.authService.registerPatient({
+      email: body.email,
+      pass: body.password,
+      firstName: body.firstName,
+      lastName: body.lastName,
+      dob: body.dob,
+      gender: body.gender
+    });
   }
 
   @Post('login')
-  login(@Body() body: any) {
-    return this.authService.login(body.email, body.password);
+  async login(@Body() body: any) {
+    return await this.authService.login(body.email, body.password);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('vitals')
   async saveVitals(@Request() req, @Body() body: any) {
-    const savedData = await this.authService.saveMeasurement(req.user.userId, {
-      heartRate: body.heartRate,
-      spO2: body.spO2
-    });
+    // Στέλνουμε όλο το body στο service για να τα διαχειριστεί
+    const savedData = await this.authService.saveMeasurement(req.user.userId, body);
 
     return {
       message: 'Τα δεδομένα καταγράφηκαν επιτυχώς στη βάση',
@@ -30,12 +35,10 @@ export class AuthController {
     };
   }
 
-  // ΝΕΟ ENDPOINT: Ανάκτηση ιστορικού
   @UseGuards(JwtAuthGuard)
   @Get('vitals')
   async getVitalsHistory(@Request() req) {
     const history = await this.authService.getMeasurements(req.user.userId);
-    
     return {
       message: 'Ιστορικό ανακτήθηκε επιτυχώς',
       count: history.length,

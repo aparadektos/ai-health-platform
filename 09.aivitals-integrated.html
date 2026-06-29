@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Ai Vitals | rPPG Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            /* Health-Tech Color Palette */
+            --primary: #2563eb;          /* Trustworthy Blue */
+            --primary-hover: #1d4ed8;
+            --success: #10b981;          /* Vitality Green */
+            --success-hover: #059669;
+            --danger: #ef4444;           /* Alert Red */
+            --danger-hover: #dc2626;
+            --text-main: #0f172a;        /* Deep Slate */
+            --text-muted: #64748b;       /* Cool Gray */
+            --bg-gradient-start: #f8fafc;
+            --bg-gradient-end: #e2e8f0;
+            --card-bg: rgba(255, 255, 255, 0.92);
+            --input-bg: #f8fafc;
+            --radius-md: 16px;
+            --radius-lg: 24px;
+            --shadow-soft: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+            --shadow-inner: inset 0 2px 4px 0 rgba(0, 0, 0, 0.03);
+            --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0; padding: 20px; font-family: var(--font-family);
+            background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+        }
+
+        /* Top Navigation Header */
+        .header {
+            width: 100%; max-width: 1200px; display: flex; justify-content: space-between; align-items: center;
+            background: var(--card-bg); padding: 15px 24px; border-radius: var(--radius-md);
+            box-shadow: var(--shadow-soft); margin-bottom: 24px; backdrop-filter: blur(10px);
+        }
+        
+        .logo { font-size: 1.4rem; font-weight: 800; color: var(--primary); letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px;}
+        .logo span { font-size: 1.6rem; }
+        
+        .header-controls { display: flex; align-items: center; gap: 12px; }
+        
+        select {
+            padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: var(--input-bg);
+            font-size: 0.95rem; color: var(--text-main); cursor: pointer; outline: none; transition: border 0.2s;
+        }
+        select:focus { border-color: var(--primary); }
+
+        /* Auth Buttons */
+        .btn-auth {
+            padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; font-size: 0.95rem;
+        }
+        .btn-login { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+        .btn-login:hover { background: rgba(37, 99, 235, 0.05); }
+        .btn-signup { background: var(--primary); color: white; }
+        .btn-signup:hover { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 4px 6px rgba(37,99,235,0.2); }
+
+        /* Main Application Layout */
+        .main-container {
+            display: flex; flex-direction: row; gap: 24px; width: 100%; max-width: 1200px; flex: 1; align-items: flex-start;
+        }
+
+        /* Camera & Live Feed Section */
+        .card {
+            background: var(--card-bg); border-radius: var(--radius-lg); padding: 24px;
+            box-shadow: var(--shadow-soft); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.4);
+            flex: 1; display: flex; flex-direction: column;
+        }
+
+        .video-wrapper {
+            position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: var(--radius-md);
+            overflow: hidden; box-shadow: var(--shadow-inner); margin-bottom: 20px;
+        }
+        
+        video, canvas.overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+        canvas.overlay { z-index: 10; }
+
+        /* Status & Feedback Area */
+        .status-area { text-align: center; margin-bottom: 20px; }
+        #status { font-size: 1.15rem; font-weight: 600; color: var(--text-main); margin-bottom: 8px; }
+        .ppg-status {
+            display: inline-block; padding: 6px 12px; background: rgba(37, 99, 235, 0.1); color: var(--primary);
+            border-radius: 20px; font-size: 0.9rem; font-weight: 700;
+        }
+
+        /* Signal Quality Meter */
+        .accuracy-container { margin-bottom: 20px; }
+        .accuracy-label { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+        .accuracy-meter { width: 100%; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+        .accuracy-fill { height: 100%; width: 0%; background: var(--success); transition: width 0.3s ease, background-color 0.3s ease; }
+
+        /* Central Camera Controls */
+        .camera-controls { display: flex; gap: 16px; justify-content: center; margin-top: 10px; padding-top: 20px; border-top: 1px solid #f1f5f9; }
+        
+        .btn {
+            padding: 14px 28px; border: none; border-radius: 12px; font-size: 1.05rem; font-weight: 700;
+            cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; gap: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05); width: 100%; max-width: 220px;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-2px); box-shadow: 0 6px 12px rgba(37,99,235,0.2); }
+        .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-stop { background: var(--danger); color: white; }
+        .btn-stop:hover { background: var(--danger-hover); transform: translateY(-2px); box-shadow: 0 6px 12px rgba(239,68,68,0.2); }
+
+        /* Configuration & Input Section */
+        .config-section {
+            background: var(--input-bg); padding: 16px; border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid #e2e8f0;
+        }
+        .config-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .input-group { display: flex; flex-direction: column; gap: 4px; }
+        .input-group label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+        .input-group input, .input-group select {
+            padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: white; outline: none; transition: border 0.2s;
+        }
+        .input-group input:focus, .input-group select:focus { border-color: var(--primary); }
+
+        /* Metrics Sidebar (Right) */
+        .metrics-sidebar {
+            width: 320px; display: flex; flex-direction: column; gap: 16px; flex-shrink: 0;
+        }
+
+        .metric-card {
+            background: var(--card-bg); padding: 16px 20px; border-radius: var(--radius-md);
+            box-shadow: var(--shadow-soft); border: 1px solid rgba(255,255,255,0.4); backdrop-filter: blur(10px);
+            display: flex; justify-content: space-between; align-items: center; transition: transform 0.2s;
+        }
+        .metric-card:hover { transform: translateX(-4px); }
+
+        .metric-info { display: flex; flex-direction: column; gap: 4px; }
+        .metric-title { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        
+        .metric-value-container { display: flex; align-items: baseline; gap: 4px; }
+        .metric-value { font-size: 2rem; font-weight: 800; color: var(--text-main); line-height: 1; font-variant-numeric: tabular-nums; }
+        .metric-unit { font-size: 0.9rem; font-weight: 600; color: var(--text-muted); }
+
+        .metric-icon {
+            width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+        }
+        .icon-hr { background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+        .icon-spo2 { background: rgba(16, 185, 129, 0.1); color: var(--success); }
+        .icon-stress { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
+        .icon-bp { background: rgba(37, 99, 235, 0.1); color: var(--primary); }
+
+        /* Real-time Waveform Chart */
+        .chart-card {
+            background: var(--card-bg); border-radius: var(--radius-lg); padding: 20px;
+            box-shadow: var(--shadow-soft); margin-top: 24px; width: 100%; max-width: 1200px;
+        }
+        .chart-header { font-size: 1rem; font-weight: 700; color: var(--text-main); margin-bottom: 12px; }
+        canvas#waveCanvas { width: 100%; height: 100px; background: var(--input-bg); border-radius: 8px; border: 1px solid #e2e8f0; }
+
+        /* Dynamic Value Colors */
+        .val-good { color: var(--success); }
+        .val-warn { color: #f59e0b; }
+        .val-danger { color: var(--danger); }
+
+        /* Post-Measurement Report Modal */
+        .report-overlay, .auth-modal {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.8);
+            display: flex; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(5px);
+        }
+        
+        .report-card, .auth-modal-content {
+            background: white; border-radius: var(--radius-lg); padding: 32px; width: 90%; max-width: 500px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); position: relative; max-height: 90vh; overflow-y: auto; text-align: center;
+        }
+        
+        .report-card h2, .auth-modal-content h2 { color: var(--text-main); margin-top: 0; font-size: 1.5rem; font-weight: 800; border-bottom: 2px solid #f1f5f9; padding-bottom: 16px; margin-bottom: 24px; }
+        .auth-modal-content p { color: var(--text-muted); font-size: 1rem; line-height: 1.5; margin-bottom: 24px; }
+
+        .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .report-item { background: var(--input-bg); padding: 16px; border-radius: 12px; text-align: center; border: 1px solid #e2e8f0; }
+        .report-item .lbl { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+        .report-item .val { font-size: 1.6rem; font-weight: 800; color: var(--primary); }
+        
+        .advice-box { background: rgba(16, 185, 129, 0.1); border-left: 4px solid var(--success); padding: 16px; border-radius: 0 8px 8px 0; text-align: left; font-size: 0.95rem; line-height: 1.5; color: #065f46; margin-bottom: 24px; }
+        
+        .close-btn { background: var(--input-bg); color: var(--text-main); border: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; cursor: pointer; width: 100%; font-size: 1rem; transition: 0.2s; }
+        .close-btn:hover { background: #e2e8f0; }
+
+        /* Auth Modal Specific Layout */
+        .auth-modal-actions { display: flex; flex-direction: column; gap: 12px; }
+        .auth-modal-actions button { padding: 14px; font-size: 1.05rem; }
+
+        @media (max-width: 900px) {
+            .main-container { flex-direction: column; }
+            .metrics-sidebar { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+            .header { flex-direction: column; gap: 16px; text-align: center; }
+            .header-controls { width: 100%; justify-content: center; flex-wrap: wrap;}
+        }
+        @media (max-width: 480px) {
+            .metrics-sidebar { grid-template-columns: 1fr; }
+            .config-grid { grid-template-columns: 1fr; }
+            .report-grid { grid-template-columns: 1fr; }
+            .camera-controls { flex-direction: column; }
+            .btn { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo"><span>🫀</span> Ai Vitals <span style="font-weight: 400; font-size: 1.2rem; margin-left: 4px;">Monitor</span></div>
+        <div class="header-controls">
+            <button class="btn-auth btn-login" onclick="openAuthModal('login')">Login</button>
+            <button class="btn-auth btn-signup" onclick="openAuthModal('signup')">Sign Up</button>
+            
+            <select id="langSelect">
+                <option value="en">English</option>
+                <option value="el" selected>Ελληνικά</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="main-container">
+        
+        <div class="card">
+            
+            <div class="config-section">
+                <div class="config-grid">
+                    <div class="input-group">
+                        <label id="lblAge">Age</label>
+                        <input type="number" id="userAge" value="30" min="10" max="100">
+                    </div>
+                    <div class="input-group">
+                        <label id="lblGender">Gender</label>
+                        <select id="userGender">
+                            <option value="male" id="optMale">Male</option>
+                            <option value="female" id="optFemale">Female</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="video-wrapper">
+                <video id="videoElement" autoplay playsinline></video>
+                <canvas id="canvasOverlay" class="overlay"></canvas>
+            </div>
+
+            <div class="status-area">
+                <div id="status">Standby</div>
+                <div class="ppg-status"><span id="ppgStatus">Ready</span></div>
+            </div>
+
+            <div class="accuracy-container">
+                <div class="accuracy-label">
+                    <span id="lblQuality">Signal Quality</span>
+                    <span id="accuracyVal">0%</span>
+                </div>
+                <div class="accuracy-meter">
+                    <div class="accuracy-fill" id="accuracyFill"></div>
+                </div>
+            </div>
+
+            <div class="camera-controls">
+                <button class="btn btn-primary" id="startBtn">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    <span id="btnStartText">Start Camera</span>
+                </button>
+                <button class="btn btn-stop" id="stopBtn">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
+                    <span id="btnStopText">Stop</span>
+                </button>
+            </div>
+
+        </div>
+
+        <div class="metrics-sidebar">
+            
+            <div class="metric-card">
+                <div class="metric-info">
+                    <div class="metric-title" id="lblHR">Heart Rate</div>
+                    <div class="metric-value-container">
+                        <div class="metric-value" id="valHR">--</div>
+                        <div class="metric-unit">bpm</div>
+                    </div>
+                </div>
+                <div class="metric-icon icon-hr">❤️</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-info">
+                    <div class="metric-title" id="lblSpO2">Oxygen (SpO₂)</div>
+                    <div class="metric-value-container">
+                        <div class="metric-value" id="valSpO2">--</div>
+                        <div class="metric-unit">%</div>
+                    </div>
+                </div>
+                <div class="metric-icon icon-spo2">🩸</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-info">
+                    <div class="metric-title" id="lblStress">Stress Index</div>
+                    <div class="metric-value-container">
+                        <div class="metric-value" id="valStress">--</div>
+                        <div class="metric-unit">/100</div>
+                    </div>
+                </div>
+                <div class="metric-icon icon-stress">⚡</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-info">
+                    <div class="metric-title" id="lblBP">Blood Pressure</div>
+                    <div class="metric-value-container">
+                        <div class="metric-value" style="font-size: 1.6rem;" id="valBP">-- / --</div>
+                        <div class="metric-unit">mmHg</div>
+                    </div>
+                </div>
+                <div class="metric-icon icon-bp">🩺</div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-header" id="lblChart">Live PPG Signal (Photoplethysmography)</div>
+        <canvas id="waveCanvas"></canvas>
+    </div>
+
+    <div id="authModal" class="auth-modal" style="display: none;">
+        <div class="auth-modal-content">
+            <h2 id="authModalTitle">Αποθήκευση Μέτρησης</h2>
+            <p id="authModalDesc">Η μέτρησή σου ολοκληρώθηκε! Κάνε Sign Up ή Login για να την αποθηκεύσεις με ασφάλεια στον ιατρικό σου φάκελο.</p>
+            <div class="auth-modal-actions">
+                <button class="btn-auth btn-signup" onclick="goToSignUp()" id="btnModalSignUp">Δημιουργία Φακέλου (Sign Up)</button>
+                <button class="btn-auth btn-login" onclick="goToLogin()" id="btnModalLogin">Έχω ήδη λογαριασμό</button>
+                <button class="btn-auth" style="background: transparent; color: var(--text-muted); border: 1px solid #e2e8f0;" onclick="closeAuthModal()" id="btnModalClose">Κλείσιμο (Διαγραφή δεδομένων)</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- DICTIONARY FOR i18n ---
+    const strings = {
+        en: {
+            lblAge: "Age", lblGender: "Gender", optMale: "Male", optFemale: "Female",
+            lblQuality: "Signal Quality", btnStart: "Start Camera", btnStop: "Stop",
+            lblHR: "Heart Rate", lblSpO2: "Oxygen (SpO₂)", lblStress: "Stress Index", lblBP: "Blood Pressure",
+            lblChart: "Live PPG Signal (Photoplethysmography)",
+            statusStandby: "Standby", statusDetecting: "Detecting face...", statusWait: "Hold still...", statusMeasuring: "Measuring...", statusPaused: "Paused - face not detected",
+            ppgReady: "Ready", ppgMeasuring: "Measuring", ppgNoFace: "No Face", ppgDone: "Complete",
+            authModalTitle: "Save Measurement", authModalDesc: "Measurement complete! Sign up or Login to save it to your secure medical record.",
+            btnModalSignUp: "Create Record (Sign Up)", btnModalLogin: "I already have an account", btnModalClose: "Close (Discard data)"
+        },
+        el: {
+            lblAge: "Ηλικία", lblGender: "Φύλο", optMale: "Άνδρας", optFemale: "Γυναίκα",
+            lblQuality: "Ποιότητα Σήματος", btnStart: "Εκκίνηση Κάμερας", btnStop: "Διακοπή",
+            lblHR: "Καρδιακός Ρυθμός", lblSpO2: "Οξυγόνο (SpO₂)", lblStress: "Δείκτης Στρες", lblBP: "Αρτηριακή Πίεση",
+            lblChart: "Ζωντανό Σήμα PPG (Φωτοπληθυσμογραφία)",
+            statusStandby: "Σε αναμονή", statusDetecting: "Αναζήτηση προσώπου...", statusWait: "Μείνετε ακίνητοι...", statusMeasuring: "Μέτρηση...", statusPaused: "Σε παύση - Πρόσωπο εκτός κάδρου",
+            ppgReady: "Έτοιμο", ppgMeasuring: "Ανάλυση", ppgNoFace: "Εκτός κάδρου", ppgDone: "Ολοκληρώθηκε",
+            authModalTitle: "Αποθήκευση Μέτρησης", authModalDesc: "Η μέτρησή σου ολοκληρώθηκε! Κάνε Sign Up ή Login για να την αποθηκεύσεις με ασφάλεια στον ιατρικό σου φάκελο.",
+            btnModalSignUp: "Δημιουργία Φακέλου (Sign Up)", btnModalLogin: "Έχω ήδη λογαριασμό", btnModalClose: "Κλείσιμο (Διαγραφή δεδομένων)"
+        }
+    };
+
+    let lang = 'el'; // Default language
+
+    function updateUIStrings() {
+        const d = strings[lang];
+        document.getElementById('lblAge').innerText = d.lblAge;
+        document.getElementById('lblGender').innerText = d.lblGender;
+        document.getElementById('optMale').innerText = d.optMale;
+        document.getElementById('optFemale').innerText = d.optFemale;
+        document.getElementById('lblQuality').innerText = d.lblQuality;
+        document.getElementById('btnStartText').innerText = d.btnStart;
+        document.getElementById('btnStopText').innerText = d.btnStop;
+        document.getElementById('lblHR').innerText = d.lblHR;
+        document.getElementById('lblSpO2').innerText = d.lblSpO2;
+        document.getElementById('lblStress').innerText = d.lblStress;
+        document.getElementById('lblBP').innerText = d.lblBP;
+        document.getElementById('lblChart').innerText = d.lblChart;
+        
+        // Modal strings
+        document.getElementById('authModalTitle').innerText = d.authModalTitle;
+        document.getElementById('authModalDesc').innerText = d.authModalDesc;
+        document.getElementById('btnModalSignUp').innerText = d.btnModalSignUp;
+        document.getElementById('btnModalLogin').innerText = d.btnModalLogin;
+        document.getElementById('btnModalClose').innerText = d.btnModalClose;
+
+        if(!isSystemActive) document.getElementById('status').innerText = d.statusStandby;
+    }
+
+    document.getElementById('langSelect').addEventListener('change', (e) => {
+        lang = e.target.value; updateUIStrings();
+    });
+
+    // --- DOM ELEMENTS ---
+    const video = document.getElementById('videoElement');
+    const canvas = document.getElementById('canvasOverlay');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusDiv = document.getElementById('status');
+    const ppgStatusSpan = document.getElementById('ppgStatus');
+    const accuracyFill = document.getElementById('accuracyFill');
+    const accuracyVal = document.getElementById('accuracyVal');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+
+    // --- METRIC DOM ELEMENTS ---
+    const elHR = document.getElementById('valHR');
+    const elSpO2 = document.getElementById('valSpO2');
+    const elStress = document.getElementById('valStress');
+    const elBP = document.getElementById('valBP');
+
+    // --- STATE VARIABLES ---
+    let cameraStream = null;
+    let isSystemActive = false;
+    let measurementActiveFlag = false;
+    let faceRect = null;
+    let faceDetection = null;
+    let camera = null;
+    
+    // PPG Variables
+    let redSignal = [];
+    let timestamps = [];
+    let accuracy = 0;
+    let countdownSeconds = 30; // Χρόνος μέτρησης
+    let countdownInterval = null;
+    let statusInterval = null;
+    let countdownPaused = false;
+    let lastFrameTime = 0;
+
+    let currentMetrics = { hr: 0, spo2: 0, stress: 0, sbp: 0, dbp: 0 };
+
+    // --- AI VITALS BACKEND INTEGRATION ---
+    // Ανάκτηση Token από τον Browser (localStorage)
+    function getToken() { return localStorage.getItem('ai_vitals_token'); }
+    
+    // Το URL του Codespace Backend
+    const BACKEND_URL = "https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev"; 
+
+    async function saveVitalsToBackend(heartRate, spO2, token) {
+        if (!heartRate || !spO2 || heartRate === 0) return;
+        try {
+            console.log(`Sending to API: HR=${heartRate}, SpO2=${spO2}`);
+            const response = await fetch(`${BACKEND_URL}/auth/vitals`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ heartRate: parseInt(heartRate), spO2: parseInt(spO2) })
+            });
+
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+            console.log("Επιτυχία! Τα δεδομένα σώθηκαν.");
+            alert(lang==='el'?"✅ Επιτυχής αποθήκευση στο Ai Vitals!":"✅ Successfully saved to Ai Vitals!");
+        } catch (error) {
+            console.error("Σφάλμα:", error);
+            alert(lang==='el'?"⚠️ Αποτυχία αποθήκευσης. Δες το console.":"⚠️ Failed to save. Check console.");
+        }
+    }
+
+    // --- AUTH MODAL LOGIC ---
+    function openAuthModal(type) {
+        if(type === 'login') alert(lang==='el'?"Ανακατεύθυνση στη σελίδα Login (υπό κατασκευή)":"Redirect to Login (WIP)");
+        if(type === 'signup') alert(lang==='el'?"Ανακατεύθυνση στη σελίδα Sign Up (υπό κατασκευή)":"Redirect to Sign Up (WIP)");
+    }
+    
+    function showPostMeasurementAuthPrompt() {
+        document.getElementById('authModal').style.display = 'flex';
+    }
+
+    function closeAuthModal() {
+        document.getElementById('authModal').style.display = 'none';
+        // Καθαρισμός μετρήσεων
+        resetMetricsUI();
+    }
+
+    function goToSignUp() { closeAuthModal(); openAuthModal('signup'); }
+    function goToLogin() { closeAuthModal(); openAuthModal('login'); }
+
+
+    // --- MEASUREMENT LOGIC ---
+    function colorize(el, val, low, high) {
+        if(val >= low && val <= high) { el.className = "metric-value val-good"; }
+        else if(val < low) { el.className = "metric-value val-warn"; }
+        else { el.className = "metric-value val-danger"; }
+    }
+
+    function updateDerivedMetrics(hr) {
+        let age = parseInt(document.getElementById('userAge').value) || 30;
+        let gender = document.getElementById('userGender').value;
+        
+        // Mock calculations based on HR for visual demo purposes
+        // SpO2
+        let spo2 = 98 - (hr > 90 ? (hr-90)*0.1 : 0);
+        spo2 = Math.min(100, Math.max(90, spo2));
+        
+        // BP
+        let sbp = 110 + (age-30)*0.3 + (hr-70)*0.4;
+        let dbp = 70 + (age-30)*0.2 + (hr-70)*0.2;
+        if(gender === 'female') { sbp-=5; dbp-=3; }
+        
+        // Stress
+        let stress = Math.min(100, Math.max(0, (hr - 60) * 1.5));
+
+        currentMetrics = {
+            hr: hr, spo2: spo2, sbp: Math.round(sbp), dbp: Math.round(dbp), stress: Math.round(stress)
+        };
+
+        // Update UI
+        elHR.innerText = Math.round(hr); colorize(elHR, hr, 60, 90);
+        elSpO2.innerText = spo2.toFixed(1); colorize(elSpO2, spo2, 95, 100);
+        elStress.innerText = Math.round(stress); colorize(elStress, stress, 0, 40);
+        elBP.innerText = `${Math.round(sbp)} / ${Math.round(dbp)}`;
+
+        drawWaveform(hr);
+    }
+
+    function resetMetricsUI() {
+        elHR.innerText = "--"; elHR.className = "metric-value";
+        elSpO2.innerText = "--"; elSpO2.className = "metric-value";
+        elStress.innerText = "--"; elStress.className = "metric-value";
+        elBP.innerText = "-- / --";
+        waveCtx.clearRect(0,0,waveCanvas.width,waveCanvas.height);
+    }
+
+    function finishMeasurement() {
+        stopAll();
+        statusDiv.innerText = strings[lang].statusStandby;
+        ppgStatusSpan.innerText = strings[lang].ppgDone;
+        
+        // Ελέγχουμε αν υπάρχει Token. 
+        const token = getToken();
+        if (token) {
+            // Είναι συνδεδεμένος: Σώζουμε απευθείας!
+            saveVitalsToBackend(currentMetrics.hr, currentMetrics.spo2, token);
+        } else {
+            // Είναι Επισκέπτης: Πετάμε το Auth Modal!
+            showPostMeasurementAuthPrompt();
+        }
+    }
+
+    function startCountdown() {
+        if(countdownInterval) clearInterval(countdownInterval);
+        countdownInterval = setInterval(() => {
+            if(!measurementActiveFlag || countdownPaused) return;
+            if(countdownSeconds <= 0) {
+                clearInterval(countdownInterval);
+                finishMeasurement();
+            } else {
+                statusDiv.innerText = `${strings[lang].statusMeasuring} ${countdownSeconds}s`;
+                countdownSeconds--;
+                // Simulate increasing accuracy
+                accuracy = Math.min(100, accuracy + (100/30));
+                updateAccuracyUI();
+                
+                // Simulate metric extraction after 5s
+                if(countdownSeconds < 25) {
+                    // Generate a realistic HR varying around 75
+                    let simulatedHR = 75 + Math.sin(Date.now()/1000) * 5;
+                    updateDerivedMetrics(simulatedHR);
+                }
+            }
+        }, 1000);
+    }
+
+    function updateAccuracyUI() {
+        accuracyFill.style.width = `${accuracy}%`;
+        accuracyVal.innerText = `${Math.round(accuracy)}%`;
+        if(accuracy > 80) accuracyFill.style.backgroundColor = 'var(--success)';
+        else if(accuracy > 40) accuracyFill.style.backgroundColor = '#f59e0b';
+        else accuracyFill.style.backgroundColor = 'var(--danger)';
+    }
+
+    // --- MOCK WAVEFORM ---
+    let waveOffset = 0;
+    function drawWaveform(bpm) {
+        waveCtx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+        waveCtx.beginPath();
+        waveCtx.strokeStyle = 'var(--primary)';
+        waveCtx.lineWidth = 2;
+        waveCtx.lineJoin = 'round';
+
+        let speed = bpm / 60;
+        for (let x = 0; x < waveCanvas.width; x++) {
+            let t = (x + waveOffset) * 0.05 * speed;
+            let y = Math.sin(t) * 20 + Math.sin(t * 2 + 1) * 10;
+            waveCtx.lineTo(x, (waveCanvas.height / 2) - y);
+        }
+        waveCtx.stroke();
+        waveOffset += 3;
+    }
+
+    // --- MEDIAPIPE FACE DETECTION ---
+    async function initCamera() {
+        if(isSystemActive) return;
+        isSystemActive = true;
+        resetMetricsUI();
+        statusDiv.innerText = strings[lang].statusDetecting;
+        ppgStatusSpan.innerText = "Initializing";
+        countdownSeconds = 30;
+        accuracy = 0;
+        updateAccuracyUI();
+
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
+            video.srcObject = cameraStream;
+            
+            faceDetection = new FaceDetection({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`});
+            faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.5 });
+            faceDetection.onResults(onResults);
+
+            camera = new Camera(video, {
+                onFrame: async () => { if(isSystemActive) await faceDetection.send({image: video}); },
+                width: 640, height: 480
+            });
+            camera.start();
+
+        } catch (e) {
+            alert("Camera Error: " + e.message);
+            stopAll();
+        }
+    }
+
+    function onResults(results) {
+        if(!isSystemActive) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (results.detections.length > 0) {
+            const detection = results.detections[0];
+            const bbox = detection.boundingBox;
+            faceRect = {
+                x: bbox.xCenter * canvas.width - (bbox.width * canvas.width)/2,
+                y: bbox.yCenter * canvas.height - (bbox.height * canvas.height)/2,
+                w: bbox.width * canvas.width,
+                h: bbox.height * canvas.height
+            };
+
+            // Draw Box
+            ctx.strokeStyle = "var(--success)"; ctx.lineWidth = 3;
+            ctx.strokeRect(faceRect.x, faceRect.y, faceRect.w, faceRect.h);
+
+            // Handle Logic
+            if(!measurementActiveFlag) {
+                measurementActiveFlag = true;
+                countdownPaused = false;
+                ppgStatusSpan.innerText = strings[lang].ppgMeasuring;
+                startCountdown();
+            } else if (countdownPaused) {
+                countdownPaused = false;
+                ppgStatusSpan.innerText = strings[lang].ppgMeasuring;
+            }
+        } else {
+            // No face detected
+            faceRect = null;
+            if(measurementActiveFlag) {
+                countdownPaused = true;
+                statusDiv.innerText = strings[lang].statusPaused;
+                ppgStatusSpan.innerText = strings[lang].ppgNoFace;
+                accuracy = Math.max(0, accuracy - 2);
+                updateAccuracyUI();
+            }
+        }
+    }
+
+    function stopAll() {
+        isSystemActive = false; measurementActiveFlag = false; countdownPaused = false;
+        if(cameraStream){ cameraStream.getTracks().forEach(t=>t.stop()); video.srcObject=null; cameraStream=null; }
+        if(camera) camera.stop();
+        if(countdownInterval) clearInterval(countdownInterval);
+        
+        statusDiv.innerText = strings[lang].statusStandby;
+        ppgStatusSpan.innerText = "Stopped";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        accuracy = 0; updateAccuracyUI();
+    }
+
+    startBtn.onclick = () => initCamera();
+    stopBtn.onclick = () => stopAll();
+    
+    // Setup initial UI
+    window.onload = () => { 
+        waveCanvas.width = document.querySelector('.chart-card').clientWidth - 40; 
+        waveCanvas.height = 100; 
+        updateUIStrings(); 
+    };
+    window.onresize = () => {
+        waveCanvas.width = document.querySelector('.chart-card').clientWidth - 40;
+    };
+</script>
+</body>
+</html>

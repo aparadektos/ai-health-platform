@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ai Vitals | Μετρήσεις & Ιστορικό</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --bg-body: #f0f2f5; --bg-card: #ffffff; --primary: #2563eb; --primary-hover: #1d4ed8;
+            --danger: #ef4444; --success: #10b981; --warning: #f59e0b;
+            --text-dark: #1e293b; --text-muted: #64748b; --border: #e2e8f0;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            --radius-md: 16px; --radius-lg: 24px;
+        }
+
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-body); color: var(--text-dark); margin: 0; padding: 20px; }
+        .container { max-width: 1600px; margin: 0 auto; }
+
+        .card { background: var(--bg-card); border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow); margin-bottom: 24px; }
+        .card-header { font-weight: 700; font-size: 1.2rem; margin-bottom: 20px; color: var(--text-dark); border-bottom: 1px solid var(--border); padding-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.9rem; }
+        .btn-primary { background: var(--primary); color: white; } .btn-primary:hover { background: var(--primary-hover); }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-dark); }
+        
+        .controls-grid { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; background: #f8fafc; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border); }
+        .control-group { display: flex; flex-direction: column; gap: 8px; }
+        .control-group label { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+        .checkbox-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+        .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 500; cursor: pointer;}
+        select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: 'Inter'; font-size: 0.9rem; outline: none; }
+
+        .chart-container { position: relative; height: 450px; width: 100%; }
+
+        .tabs { display: flex; gap: 10px; border-bottom: 2px solid var(--border); margin-bottom: 20px; overflow-x: auto;}
+        .tab-btn { background: none; border: none; padding: 12px 24px; font-weight: 600; color: var(--text-muted); cursor: pointer; font-size: 0.95rem; border-bottom: 2px solid transparent; margin-bottom: -2px; white-space: nowrap;}
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+        .tab-content { display: none; } .tab-content.active { display: block; overflow-x: auto;}
+
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; min-width: 800px;}
+        th, td { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+        th { background: #f8fafc; font-weight: 600; color: var(--text-muted); text-transform: uppercase; font-size: 0.75rem; }
+        tr:hover { background: #f1f5f9; }
+        .badge-ai { background: rgba(37, 99, 235, 0.1); color: var(--primary); padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+        .badge-manual { background: rgba(100, 116, 139, 0.1); color: var(--text-muted); padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(4px); }
+        .modal-content { background: white; width: 90%; max-width: 600px; border-radius: var(--radius-lg); padding: 30px; max-height: 90vh; overflow-y: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 15px; margin-bottom: 20px; }
+        .modal-header h3 { margin: 0; font-size: 1.25rem; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        .form-group input { padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; }
+        .form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="header-placeholder"></div>
+
+    <div class="card">
+        <div class="card-header">
+            <span>Διαδραστικό Γράφημα Εξέλιξης</span>
+            <button class="btn btn-primary" onclick="openModal()">+ Χειροκίνητη Μέτρηση</button>
+        </div>
+        
+        <div class="controls-grid">
+            <div class="control-group">
+                <label>Χρονικό Διάστημα</label>
+                <select id="timeRangeFilter">
+                    <option value="7">Τελευταίες 7 Ημέρες</option>
+                    <option value="30" selected>Τελευταίος Μήνας</option>
+                    <option value="90">Τελευταίοι 3 Μήνες</option>
+                    <option value="180">Τελευταίοι 6 Μήνες</option>
+                    <option value="all">Όλο το Ιστορικό</option>
+                </select>
+            </div>
+            
+            <div class="control-group" style="flex: 1;">
+                <label>Επιλογή Μετρήσεων προς Εμφάνιση</label>
+                <div class="checkbox-grid" id="metricCheckboxes">
+                    <label class="checkbox-item"><input type="checkbox" value="weight"> Βάρος</label>
+                    <label class="checkbox-item"><input type="checkbox" value="sbp" checked> Συστολική Πίεση</label>
+                    <label class="checkbox-item"><input type="checkbox" value="dbp" checked> Διαστολική Πίεση</label>
+                    <label class="checkbox-item"><input type="checkbox" value="heartRate" checked> Σφυγμός</label>
+                    <label class="checkbox-item"><input type="checkbox" value="spO2" checked> SpO2</label>
+                    <label class="checkbox-item"><input type="checkbox" value="respiration" checked> Αναπνοές</label>
+                    <label class="checkbox-item"><input type="checkbox" value="hrv" checked> HRV</label>
+                    <label class="checkbox-item"><input type="checkbox" value="stress" checked> Στρες</label>
+                    <label class="checkbox-item"><input type="checkbox" value="fatigue" checked> Κόπωση</label>
+                    <label class="checkbox-item"><input type="checkbox" value="stiffness" checked> Αρτ. Σκληρία</label>
+                    <label class="checkbox-item"><input type="checkbox" value="cardiacOutput" checked> Καρδιακή Παροχή</label>
+                    <label class="checkbox-item"><input type="checkbox" value="hydration"> Ενυδάτωση</label>
+                    <label class="checkbox-item"><input type="checkbox" value="temperature"> Θερμοκρασία</label>
+                    <label class="checkbox-item"><input type="checkbox" value="cholesterol"> Χοληστερόλη</label>
+                    <label class="checkbox-item"><input type="checkbox" value="glucose"> Γλυκόζη</label>
+                    <label class="checkbox-item"><input type="checkbox" value="ketone"> Κετόνες</label>
+                    <label class="checkbox-item"><input type="checkbox" value="lactate"> Γαλακτικό Οξύ</label>
+                    <label class="checkbox-item"><input type="checkbox" value="uricAcid"> Ουρικό Οξύ</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="historyChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('vitals')">Ζωτικά Σημεία</button>
+            <button class="tab-btn" onclick="switchTab('ai_advanced')">Καρδιοαναπνευστικοί Δείκτες & Ευεξία (AI)</button>
+            <button class="tab-btn" onclick="switchTab('bloods')">Βιοχημικές Εξετάσεις</button>
+        </div>
+
+        <div id="vitals" class="tab-content active">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ημερομηνία & Ώρα</th>
+                        <th>Πίεση (mmHg)</th>
+                        <th>Σφυγμός (bpm)</th>
+                        <th>Οξυγόνο (%)</th>
+                        <th>Αναπνοές (br/min)</th>
+                        <th>Βάρος (kg)</th>
+                        <th>Θερμ. (°C)</th>
+                        <th>Πηγή</th>
+                    </tr>
+                </thead>
+                <tbody id="vitalsTableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="ai_advanced" class="tab-content">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ημερομηνία & Ώρα</th>
+                        <th>HRV (ms)</th>
+                        <th>Καρδ. Παροχή (L/m)</th>
+                        <th>Σκληρία (m/s)</th>
+                        <th>Στρες (/100)</th>
+                        <th>Κόπωση (/100)</th>
+                        <th>Ενυδάτωση (%)</th>
+                        <th>Πηγή</th>
+                    </tr>
+                </thead>
+                <tbody id="aiTableBody"></tbody>
+            </table>
+        </div>
+
+        <div id="bloods" class="tab-content">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ημερομηνία & Ώρα</th>
+                        <th>Γλυκόζη (mg/dL)</th>
+                        <th>Χοληστερόλη (mg/dL)</th>
+                        <th>Κετόνες (mmol/L)</th>
+                        <th>Γαλακτικό (mmol/L)</th>
+                        <th>Ουρικό (mg/dL)</th>
+                        <th>Πηγή</th>
+                    </tr>
+                </thead>
+                <tbody id="bloodsTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="addModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Χειροκίνητη Εισαγωγή</h3>
+            <button class="btn btn-outline" onclick="closeModal()" style="border:none; font-size:1.5rem; padding:0;">×</button>
+        </div>
+        <form id="measurementForm">
+            <h4 style="margin-top:0; color:var(--text-muted);">Βασικές Μετρήσεις</h4>
+            <div class="form-grid">
+                <div class="form-group"><label>Συστολική Πίεση (mmHg)</label><input type="number" id="form-sbp" min="50" max="250"></div>
+                <div class="form-group"><label>Διαστολική Πίεση (mmHg)</label><input type="number" id="form-dbp" min="30" max="150"></div>
+                <div class="form-group"><label>Καρδιακός Ρυθμός (bpm)</label><input type="number" id="form-hr" min="30" max="220"></div>
+                <div class="form-group"><label>Οξυγόνο SpO2 (%)</label><input type="number" id="form-spo2" min="70" max="100"></div>
+                <div class="form-group"><label>Βάρος (kg)</label><input type="number" step="0.1" id="form-weight" min="20" max="300"></div>
+                <div class="form-group"><label>Θερμοκρασία (°C)</label><input type="number" step="0.1" id="form-temp" min="34" max="42"></div>
+            </div>
+
+            <h4 style="margin-top:25px; color:var(--text-muted);">Εργαστηριακές</h4>
+            <div class="form-grid">
+                <div class="form-group"><label>Χοληστερόλη (mg/dL)</label><input type="number" id="form-cholesterol" min="50" max="500"></div>
+                <div class="form-group"><label>Γλυκόζη (mg/dL)</label><input type="number" id="form-glucose" min="20" max="600"></div>
+                <div class="form-group"><label>Κετόνες (mmol/L)</label><input type="number" step="0.1" id="form-ketone" min="0" max="10"></div>
+                <div class="form-group"><label>Γαλακτικό Οξύ (mmol/L)</label><input type="number" step="0.1" id="form-lactate" min="0" max="20"></div>
+                <div class="form-group"><label>Ουρικό Οξύ (mg/dL)</label><input type="number" step="0.1" id="form-uricAcid" min="1" max="15"></div>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-outline" onclick="closeModal()">Ακύρωση</button>
+                <button type="submit" class="btn btn-primary">Αποθήκευση</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="header.js"></script>
+<script src="footer.js"></script>
+
+<script>
+    const BACKEND_URL = "https://fluffy-guide-59jpvpwxq927rvp-3001.app.github.dev";
+    let chartInstance = null;
+    let rawData = [];
+
+    const metricConfig = {
+        weight: { label: 'Βάρος (kg)', color: '#8b5cf6' },
+        sbp: { label: 'Συστολική (mmHg)', color: '#ef4444' },
+        dbp: { label: 'Διαστολική (mmHg)', color: '#f97316' },
+        heartRate: { label: 'Σφυγμός (bpm)', color: '#ec4899' },
+        spO2: { label: 'Οξυγόνο (%)', color: '#10b981' },
+        respiration: { label: 'Αναπνοές (br/m)', color: '#06b6d4' },
+        hrv: { label: 'HRV (ms)', color: '#a855f7' },
+        stress: { label: 'Στρες', color: '#f59e0b' },
+        fatigue: { label: 'Κόπωση', color: '#64748b' },
+        stiffness: { label: 'Σκληρία (m/s)', color: '#84cc16' },
+        cardiacOutput: { label: 'Καρδ. Παροχή (L/m)', color: '#eab308' },
+        hydration: { label: 'Ενυδάτωση (%)', color: '#3b82f6' },
+        temperature: { label: 'Θερμοκρασία (°C)', color: '#f43f5e' },
+        cholesterol: { label: 'Χοληστερόλη (mg/dL)', color: '#0ea5e9' },
+        glucose: { label: 'Γλυκόζη (mg/dL)', color: '#14b8a6' },
+        ketone: { label: 'Κετόνες (mmol/L)', color: '#6366f1' },
+        lactate: { label: 'Γαλακτικό', color: '#84cc16' },
+        uricAcid: { label: 'Ουρικό', color: '#0ea5e9' }
+    };
+
+    window.onload = () => {
+        const token = localStorage.getItem('ai_vitals_token');
+        if(!token) { window.location.href = 'login.html'; return; }
+        
+        setTimeout(() => {
+            const name = localStorage.getItem('ai_vitals_name') || 'Ασθενής';
+            const nameEl = document.getElementById('userNameDisplay');
+            if(nameEl) nameEl.innerText = `👋 Γεια σου, ${name}`;
+        }, 100);
+
+        fetchData();
+        setupEventListeners();
+    };
+
+    function logout() {
+        localStorage.removeItem('ai_vitals_token');
+        localStorage.removeItem('ai_vitals_name');
+        window.location.href = 'login.html';
+    }
+
+    // Πανίσχυρος έλεγχος: Αν η μέτρηση είναι παλιά (μέχρι σήμερα) θεωρείται 100% "Ai"
+    function isAiMeasurement(row) {
+        if (row.source === 'AI') return true;
+        if (row.ppgSignal && row.ppgSignal.length > 0) return true;
+        // Αν έχει κάποιο από τα εξειδικευμένα πεδία:
+        if (row.hrv || row.stress || row.fatigue || row.stiffness || row.cardiacOutput || row.hydration) return true;
+        
+        // Οι παλιές μετρήσεις (πριν τις 15 Ιουνίου 2026) έγιναν όλες από την κάμερα:
+        const createdDate = new Date(row.createdAt);
+        if (createdDate < new Date('2026-06-15T00:00:00Z')) return true;
+
+        return false;
+    }
+
+    async function fetchData() {
+        const token = localStorage.getItem('ai_vitals_token');
+        try {
+            const response = await fetch(`${BACKEND_URL}/auth/vitals`, { headers: { 'Authorization': `Bearer ${token}` } });
+            if (!response.ok) throw new Error('Failed to fetch');
+            const res = await response.json();
+            
+            rawData = res.data.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+            updateUI();
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    function setupEventListeners() {
+        document.getElementById('timeRangeFilter').addEventListener('change', updateUI);
+        const checkboxes = document.querySelectorAll('#metricCheckboxes input[type="checkbox"]');
+        checkboxes.forEach(cb => cb.addEventListener('change', updateUI));
+
+        document.getElementById('measurementForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const token = localStorage.getItem('ai_vitals_token');
+            const payload = { source: "MANUAL" };
+            
+            const addIfValid = (id, key, isFloat = false) => {
+                const val = document.getElementById(id).value;
+                if(val) payload[key] = isFloat ? parseFloat(val) : parseInt(val);
+            };
+
+            addIfValid('form-sbp', 'sbp'); addIfValid('form-dbp', 'dbp');
+            addIfValid('form-hr', 'heartRate'); addIfValid('form-spo2', 'spO2');
+            addIfValid('form-weight', 'weight', true); addIfValid('form-temp', 'temperature', true);
+            addIfValid('form-cholesterol', 'cholesterol', true); addIfValid('form-glucose', 'glucose', true);
+            addIfValid('form-ketone', 'ketone', true); addIfValid('form-lactate', 'lactate', true);
+            addIfValid('form-uricAcid', 'uricAcid', true);
+
+            if(Object.keys(payload).length === 1) { alert("Συμπληρώστε τουλάχιστον μία μέτρηση!"); return; }
+
+            try {
+                await fetch(`${BACKEND_URL}/auth/vitals`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                closeModal();
+                document.getElementById('measurementForm').reset();
+                fetchData(); 
+            } catch (err) { alert("Σφάλμα αποθήκευσης"); }
+        });
+    }
+
+    function updateUI() {
+        const timeRange = document.getElementById('timeRangeFilter').value;
+        const now = new Date();
+        let filteredData = rawData;
+
+        if (timeRange !== 'all') {
+            const cutoff = new Date();
+            cutoff.setDate(now.getDate() - parseInt(timeRange));
+            filteredData = rawData.filter(d => new Date(d.createdAt) >= cutoff);
+        }
+
+        renderChart(filteredData);
+        renderTables(filteredData);
+    }
+
+    function renderChart(data) {
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        if(chartInstance) chartInstance.destroy();
+
+        const selectedMetrics = Array.from(document.querySelectorAll('#metricCheckboxes input:checked')).map(cb => cb.value);
+
+        if(selectedMetrics.length === 0 || data.length === 0) {
+            chartInstance = new Chart(ctx, { type: 'line', data: { labels: [], datasets: [] }});
+            return;
+        }
+
+        // Φτιάχνουμε κοινές ετικέτες (labels) για τον άξονα Χ.
+        // Έτσι το γράφημα δεν μετράει το χρόνο "αναλογικά", αλλά βάζει ίσες αποστάσεις!
+        const chartLabels = data.map(d => {
+            const date = new Date(d.createdAt);
+            return date.toLocaleDateString('el-GR', {day: '2-digit', month: '2-digit'}) + ' ' +
+                   date.toLocaleTimeString('el-GR', {hour: '2-digit', minute: '2-digit'});
+        });
+
+        const datasets = selectedMetrics.map(metricKey => {
+            const conf = metricConfig[metricKey];
+            
+            // Βάζουμε null όπου δεν υπάρχει μέτρηση. Το spanGaps ενώνει τα κενά.
+            const points = data.map(d => {
+                const val = d[metricKey];
+                return val !== null && val !== undefined ? val : null;
+            });
+
+            return {
+                label: conf.label,
+                data: points,
+                borderColor: conf.color,
+                backgroundColor: conf.color,
+                borderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                tension: 0.4, // Ομαλές καμπύλες
+                spanGaps: true // Αγνόησε και γέφυρωσε τα NULL κενά!
+            };
+        });
+
+        chartInstance = new Chart(ctx, {
+            type: 'line',
+            data: { 
+                labels: chartLabels, // <--- Ίσα διαστήματα για όλες τις μετρήσεις
+                datasets: datasets 
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                interaction: { mode: 'nearest', intersect: false },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            title: (context) => context[0].label,
+                            label: (context) => {
+                                const val = context.raw;
+                                const originalRow = data[context.dataIndex];
+                                const source = isAiMeasurement(originalRow) ? 'Μέτρηση Ai' : 'Χειροκίνητη μέτρηση';
+                                return `${context.dataset.label}: ${val} (${source})`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { maxRotation: 45, minRotation: 45 }
+                    },
+                    y: { beginAtZero: false } 
+                }
+            }
+        });
+    }
+
+    function renderTables(data) {
+        const reversed = [...data].reverse(); 
+        
+        const vBody = document.getElementById('vitalsTableBody');
+        const aiBody = document.getElementById('aiTableBody');
+        const bBody = document.getElementById('bloodsTableBody');
+        vBody.innerHTML = ''; aiBody.innerHTML = ''; bBody.innerHTML = '';
+
+        const formatVal = (val) => (val !== null && val !== undefined) ? val : '-';
+        const formatSource = (row) => isAiMeasurement(row) ? '<span class="badge-ai">Ai Monitor</span>' : '<span class="badge-manual">Χειροκίνητη</span>';
+        
+        reversed.forEach(row => {
+            const dateStr = new Date(row.createdAt).toLocaleString('el-GR', {dateStyle: 'short', timeStyle: 'short'});
+            const srcHtml = formatSource(row);
+
+            // 1. Βασικά Ζωτικά
+            if(row.sbp || row.dbp || row.heartRate || row.spO2 || row.weight || row.temperature || row.respiration) {
+                const tr = document.createElement('tr');
+                const bpStr = (row.sbp && row.dbp) ? `${row.sbp}/${row.dbp}` : '-';
+                tr.innerHTML = `
+                    <td>${dateStr}</td>
+                    <td><b>${bpStr}</b></td>
+                    <td>${formatVal(row.heartRate)}</td>
+                    <td>${formatVal(row.spO2)}</td>
+                    <td>${formatVal(row.respiration)}</td>
+                    <td>${formatVal(row.weight)}</td>
+                    <td>${formatVal(row.temperature)}</td>
+                    <td>${srcHtml}</td>
+                `;
+                vBody.appendChild(tr);
+            }
+
+            // 2. AI Εξειδικευμένοι Δείκτες
+            if(row.hrv || row.stress || row.fatigue || row.stiffness || row.cardiacOutput || row.hydration) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${dateStr}</td>
+                    <td>${formatVal(row.hrv)}</td>
+                    <td>${formatVal(row.cardiacOutput)}</td>
+                    <td>${formatVal(row.stiffness)}</td>
+                    <td>${formatVal(row.stress)}</td>
+                    <td>${formatVal(row.fatigue)}</td>
+                    <td>${formatVal(row.hydration)}</td>
+                    <td>${srcHtml}</td>
+                `;
+                aiBody.appendChild(tr);
+            }
+
+            // 3. Βιοχημικές
+            if(row.cholesterol || row.glucose || row.ketone || row.lactate || row.uricAcid) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${dateStr}</td>
+                    <td>${formatVal(row.glucose)}</td>
+                    <td>${formatVal(row.cholesterol)}</td>
+                    <td>${formatVal(row.ketone)}</td>
+                    <td>${formatVal(row.lactate)}</td>
+                    <td>${formatVal(row.uricAcid)}</td>
+                    <td>${srcHtml}</td>
+                `;
+                bBody.appendChild(tr);
+            }
+        });
+
+        if(vBody.innerHTML === '') vBody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Δεν βρέθηκαν καταγραφές</td></tr>';
+        if(aiBody.innerHTML === '') aiBody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Δεν βρέθηκαν καταγραφές</td></tr>';
+        if(bBody.innerHTML === '') bBody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Δεν βρέθηκαν καταγραφές</td></tr>';
+    }
+
+    function openModal() { document.getElementById('addModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('addModal').style.display = 'none'; }
+    
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById(tabId).classList.add('active');
+    }
+</script>
+</body>
+</html>
